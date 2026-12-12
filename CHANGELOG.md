@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- The dashboard in a note (`headache-diary` code block) looks like the dashboard tab: the same font size, cards and tables, without the tab's title (#21).
+- After a redraw (month or year arrows, the 12/24 toggle, a day) keyboard focus stays on the same control; when that arrow is now disabled, it moves to the next control in its group (#10).
+- In narrow panels and on phones the chart of headache days per month keeps readable text: it draws at the panel's width and shows fewer month labels, and value labels only where they fit (#10).
+
 ## [0.1.0] - 2026-12-12
 
 First release.
