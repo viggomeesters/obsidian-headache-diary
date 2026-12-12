@@ -44,6 +44,8 @@ triggers: [Sleep]
 | 🔴 Severe pain | `pain: severe` |
 | 🔵 Tension | `pain: moderate` and `headache_type: tension` |
 
+A day can also carry `headache_reported: true` without a pain value (for example from an import): it shows as 🟠 *Headache, level unknown* and counts as a headache day, never as severe; choosing a level replaces it.
+
 Choosing another option removes a tension marker; any other `headache_type` you set yourself stays. Tap a selected choice again to return the day to unknown.
 
 ## Dashboard
@@ -93,11 +95,11 @@ Run **Headache Diary: Record a preventive medication change** (or the pill bottl
 
 Run **Headache Diary: Open overview**. The first time it creates `headache-diary.base` in the diary folder (it never overwrites one); edit it like any base. Its views:
 
-- **This month**: every day with its status (🟢 No pain, 🟠 Pain present, 🔴 Severe pain, 🔵 Tension, ◌ Not logged), medication and triggers, and the month's totals.
+- **This month**: every day with its status (🟢 No pain, 🟠 Pain present, 🔴 Severe pain, 🔵 Tension, 🟠 Headache, level unknown, ◌ Not logged), medication and triggers, and the month's totals.
 - **Per month**: one group per month with the number of logged days, headache days, severe days, medication days, triptan days and pain reliever days.
 - **Headache days** and **Medication days**: just those days.
 
-Every number counts days. A day without a pain entry counts as not logged, never as a day without pain. To count by class, each day note also gets a `medication_class` property. The plugin manages it from your medication settings, so edit the class in the settings, not in the note. After changing a medication's class, close the settings (or run **Update medication classes in all days**) and the existing days follow, also when the change arrives from another device.
+Every number counts days. A day without a pain entry (or `headache_reported`) counts as not logged, never as a day without pain. To count by class, each day note also gets a `medication_class` property. The plugin manages it from your medication settings, so edit the class in the settings, not in the note. After changing a medication's class, close the settings (or run **Update medication classes in all days**) and the existing days follow, also when the change arrives from another device.
 
 The base looks at day notes (named `YYYY-MM-DD`) directly in the diary folder. If you change the folder later, run **Open overview** again: it creates a base in the new folder, and the old one keeps looking at the old folder.
 

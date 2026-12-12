@@ -48,14 +48,14 @@ export function syncMedicationClasses(
 
 /**
  * The day's status as its colour and label (🟢 No pain, 🟠 Pain present,
- * 🔴 Severe pain, 🔵 Tension, ◌ Not logged), the same rule as dayStatus().
+ * 🔴 Severe pain, 🔵 Tension, 🟠 Headache, level unknown, ◌ Not logged), the same rule as dayStatus().
  */
 export function statusFormula(): string {
 	const show = (s: DayStatus) => JSON.stringify(`${STATUS_INFO[s].emoji} ${STATUS_INFO[s].label}`);
 	const painIs = (...values: string[]) => values.map((v) => `note.pain == "${v}"`).join(" || ");
 	return [
 		`if(note.pain == "none", ${show("none")}, `,
-		`if(!(${painIs("mild", "moderate", "severe")}), ${show("unknown")}, `,
+		`if(!(${painIs("mild", "moderate", "severe")}), if(note.headache_reported == true, ${show("reported")}, ${show("unknown")}), `,
 		`if(note.headache_type == "tension", ${show("tension")}, `,
 		`if(note.pain == "severe", ${show("severe")}, ${show("pain")}))))`,
 	].join("");
@@ -95,7 +95,7 @@ export function overviewBase(folder: string): string {
 		values.map((v) => `note.pain == "${v}"`).join(" || ");
 
 	return `# Headache Diary overview. Created by the Headache Diary plugin; edit freely.
-# Every count is a number of days. A day without a pain entry counts as not logged.
+# Every count is a number of days. A day without a pain entry (or headache_reported) counts as not logged.
 filters:
   and:
     - '${scope}'
@@ -106,8 +106,8 @@ formulas:
   day: 'date(note.date)'
   status: '${statusFormula()}'
   month: 'date(note.date).format("YYYY-MM")'
-  logged: 'if(${pain("none", "mild", "moderate", "severe")}, 1, 0)'
-  headache: 'if(${pain("mild", "moderate", "severe")}, 1, 0)'
+  logged: 'if(${pain("none", "mild", "moderate", "severe")} || note.headache_reported == true, 1, 0)'
+  headache: 'if(${pain("mild", "moderate", "severe")} || (note.headache_reported == true && note.pain != "none"), 1, 0)'
   severe: 'if(${pain("severe")}, 1, 0)'
   medication: 'if(note.medication_status == "taken", 1, 0)'
   triptan: 'if(note.${MEDICATION_CLASS_KEY} && note.${MEDICATION_CLASS_KEY}.contains("triptan"), 1, 0)'

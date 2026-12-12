@@ -58,6 +58,7 @@ export const KEYS = {
 	medication: "medication",
 	triggers: "triggers",
 	headacheType: "headache_type",
+	headacheReported: "headache_reported",
 } as const;
 
 /**
@@ -68,19 +69,21 @@ export const KEYS = {
  */
 export const STATUSES = ["none", "pain", "severe", "tension"] as const;
 export type Status = (typeof STATUSES)[number];
-export type DayStatus = Status | "unknown";
+/** "reported": a headache without a pain level (headache_reported: true), for example from an import. */
+export type DayStatus = Status | "reported" | "unknown";
 
 export const STATUS_INFO: Record<DayStatus, { label: string; emoji: string; icon: string }> = {
 	none: { label: "No pain", emoji: "🟢", icon: "circle" },
 	pain: { label: "Pain present", emoji: "🟠", icon: "circle-dot" },
 	severe: { label: "Severe pain", emoji: "🔴", icon: "diamond" },
 	tension: { label: "Tension", emoji: "🔵", icon: "activity" },
+	reported: { label: "Headache, level unknown", emoji: "🟠", icon: "circle-help" },
 	unknown: { label: "Not logged", emoji: "◌", icon: "circle-dashed" },
 };
 
 export function dayStatus(fm: Frontmatter): DayStatus {
 	const pain = fm[KEYS.pain];
-	if (!isPain(pain)) return "unknown";
+	if (!isPain(pain)) return fm[KEYS.headacheReported] === true ? "reported" : "unknown";
 	if (pain === "none") return "none";
 	if (fm[KEYS.headacheType] === "tension") return "tension";
 	return pain === "severe" ? "severe" : "pain";
@@ -100,6 +103,7 @@ export function setStatus(fm: Frontmatter, date: string, status: Status): void {
 /** Back to unknown: pain and a tension marker go; other headache types stay. */
 export function clearStatus(fm: Frontmatter, date: string): void {
 	clearPain(fm, date);
+	delete fm[KEYS.headacheReported];
 	if (fm[KEYS.headacheType] === "tension") delete fm[KEYS.headacheType];
 }
 
@@ -265,6 +269,8 @@ export function setPain(fm: Frontmatter, date: string, pain: Pain): void {
 	fm[KEYS.date] = date;
 	fm[KEYS.pain] = pain;
 	delete fm[KEYS.painEstimated];
+	// A pain level replaces "headache, level unknown".
+	delete fm[KEYS.headacheReported];
 	if (fm[KEYS.headacheType] === "tension") delete fm[KEYS.headacheType];
 }
 

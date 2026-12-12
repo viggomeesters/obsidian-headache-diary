@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- `headache_reported: true` without a pain value counts as a headache day with an unknown level (an overview base created earlier keeps its old formulas: delete it and run *Open overview*).
 - Medication listed with a dose (`Rizatriptan 5mg`) matches its setting; setting *Properties for diary notes* for vault rules.
 - Notes per day: timestamped lines under *Notes* in the day note, added from the quick log and shown in the dashboard.
 - Preventive medication changes (start, dose, stop) as their own notes, shown in the dashboard header, calendar and monthly chart.

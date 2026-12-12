@@ -38,7 +38,7 @@ export function toRecord(date: string, fm: Frontmatter, medications: Medication[
 }
 
 export const isHeadache = (status: DayStatus): boolean =>
-	status === "pain" || status === "severe" || status === "tension";
+	status === "pain" || status === "severe" || status === "tension" || status === "reported";
 export const isLogged = (status: DayStatus): boolean => status !== "unknown";
 
 // --- Dates, all in UTC so that daylight saving never shifts a day. ---
