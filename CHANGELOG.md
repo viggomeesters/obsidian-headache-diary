@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
 ### Fixed
 
 - The dashboard in a note (`headache-diary` code block) looks like the dashboard tab: the same font size, cards and tables, without the tab's title (#21).
