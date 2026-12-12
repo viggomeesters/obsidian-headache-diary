@@ -1,0 +1,78 @@
+/* Headache Diary. All classes start with hd-; colours come from the theme. */
+
+.hd-modal {
+	max-width: 460px;
+}
+
+.hd-nav {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-bottom: var(--size-4-2);
+}
+
+.hd-nav-date {
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.hd-section {
+	margin: var(--size-4-4) 0 var(--size-4-2);
+	font-weight: var(--font-semibold);
+}
+
+.hd-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	gap: var(--size-4-2);
+}
+
+.hd-grid.hd-pain {
+	grid-template-columns: repeat(4, 1fr);
+}
+
+.hd-choice {
+	min-height: 48px;
+	white-space: normal;
+}
+
+.hd-pain .hd-choice {
+	min-height: 64px;
+	font-weight: var(--font-semibold);
+}
+
+.hd-choice.is-selected {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.hd-pain .hd-pain-none.is-selected {
+	background-color: var(--color-green);
+}
+
+.hd-pain .hd-pain-mild.is-selected {
+	background-color: var(--color-yellow);
+	color: var(--text-on-accent-inverted, #1e1e1e);
+}
+
+.hd-pain .hd-pain-moderate.is-selected {
+	background-color: var(--color-orange);
+}
+
+.hd-pain .hd-pain-severe.is-selected {
+	background-color: var(--color-red);
+}
+
+.hd-extra {
+	margin-top: var(--size-4-1);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.hd-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-6);
+}
