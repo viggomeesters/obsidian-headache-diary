@@ -48,12 +48,13 @@ Choosing another option removes a tension marker; any other `headache_type` you 
 
 ## Dashboard
 
-The dashboard has a header and six sections:
+The dashboard has a header and seven sections:
 
 - **Header**: how many days of this month you logged, **Log today**, the overview base, and *Record a preventive medication change*. Below it, the preventive medication you take now.
 - **Month calendar**: one dot per day in the diary colours; small marks for medication, notes and a preventive change; a dashed ring for a day you did not log; a ring around today. Tap a day to show it below the calendar with its medication, triggers and notes, and *Edit day* to log it.
 - **Month cards**: headache, severe, medication and triptan days, each with the change against the same days of the previous month (for a past month, the whole previous month); days since the last headache; your current and longest pain-free streak.
-- **Month by month**: a grid of the last 12 or 24 months with logged, headache, severe, not severe, medication and triptan days, each with the change against the month before; the tint shows how high a month is.
+- **Month by month**: a grid of the last 12 or 24 months with logged, headache, severe, not severe, medication and triptan days, each with the change against the month before (▲ more, ▼ fewer); a darker cell means more days.
+- **Year by year**: the same columns per year, plus headache days a month (per logged day, so a partly logged year is not pulled down); this year is compared with the same days of last year. A change is shown only when both periods were logged about equally well.
 - **Statistics**: headache days per month, split into severe and not severe, with the average and markers for preventive changes; the last three months against the three before; the share of logged days with a headache per weekday.
 - **Patterns**: episodes (headache days in a row count as one) with their number, average length and the longest; possible triggers with their share of headache days and the headache rate on days with and without them.
 - **Year**: one dot per day for a whole year, like a habit tracker.
@@ -70,7 +71,7 @@ show: months, calendar
 ```
 ````
 
-Sections: `calendar`, `months`, `grid`, `stats`, `patterns`, `year`. Without a `show` line you get all of them.
+Sections: `calendar`, `months`, `grid`, `years`, `stats`, `patterns`, `year`. Without a `show` line you get all of them.
 
 ## Notes
 
