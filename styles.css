@@ -138,6 +138,9 @@
 .hd-dashboard.is-embedded {
 	padding: 0;
 	max-width: none;
+	/* The note's text size and line height would make every number bigger. */
+	font-size: var(--font-ui-medium);
+	line-height: var(--line-height-normal);
 }
 
 .hd-dashboard .hd-grid {
@@ -151,6 +154,10 @@
 	justify-content: space-between;
 	gap: var(--size-4-2);
 	flex-wrap: wrap;
+}
+
+.hd-dashboard.is-embedded .hd-head {
+	justify-content: flex-end;
 }
 
 .hd-title {
@@ -717,30 +724,65 @@
 	font-size: var(--font-ui-small);
 }
 
-.hd-month-table th {
-	color: var(--text-muted);
-	font-weight: var(--font-medium);
-	text-align: left;
-	white-space: nowrap;
+/*
+ * In a note, Obsidian and themes style every markdown table (borders, margins,
+ * padding, wrapping). Element plus class selectors keep the grid the same in a
+ * note and in the dashboard tab.
+ */
+.hd-dashboard .hd-table-card table.hd-month-table {
+	width: 100%;
+	margin: 0;
+	border: none;
+	border-collapse: separate;
+	border-spacing: 3px;
+	font-size: var(--font-ui-small);
+	line-height: var(--line-height-normal);
 }
 
-.hd-month-table thead th {
+.hd-dashboard .hd-table-card table.hd-month-table th,
+.hd-dashboard .hd-table-card table.hd-month-table td {
+	min-width: 0;
+	padding: 4px 6px;
+	border: none;
+	background-color: transparent;
+	font-size: var(--font-ui-small);
+	white-space: nowrap;
 	text-align: center;
+	vertical-align: middle;
+}
+
+.hd-dashboard .hd-table-card table.hd-month-table th {
+	color: var(--text-muted);
+	font-weight: var(--font-medium);
+}
+
+.hd-dashboard .hd-table-card table.hd-month-table tbody th {
+	text-align: left;
+	padding-left: 0;
+}
+
+.hd-dashboard .hd-table-card table.hd-month-table thead th {
 	padding-bottom: var(--size-4-1);
 }
 
-.hd-month-table td {
-	padding: 4px 6px;
-	text-align: center;
-	white-space: nowrap;
+.hd-dashboard .hd-table-card table.hd-month-table td.hd-muted,
+.hd-dashboard .hd-table-card table.hd-month-table td.hd-grid-plain {
+	color: var(--text-muted);
 }
 
+.hd-dashboard .hd-table-card table.hd-month-table tr {
+	border: none;
+	background: none;
+}
+
+.hd-dashboard .hd-table-card table.hd-month-table td.hd-grid-cell,
 .hd-grid-cell {
 	border-radius: var(--radius-s);
 	/* One neutral scale for every column: darker is more days. */
 	background-color: rgba(var(--mono-rgb-100, 128, 128, 128), calc(0.04 + var(--hd-strength, 0) * 0.22));
 }
 
+.theme-light .hd-dashboard .hd-table-card table.hd-month-table td.hd-grid-cell,
 .theme-light .hd-grid-cell {
 	background-color: rgba(var(--mono-rgb-100, 128, 128, 128), calc(0.03 + var(--hd-strength, 0) * 0.1));
 }
@@ -834,8 +876,12 @@
 		grid-template-columns: 1fr;
 	}
 
-	.hd-month-table th,
-	.hd-month-table td {
+	.hd-dashboard .hd-table-card table.hd-month-table th,
+	.hd-dashboard .hd-table-card table.hd-month-table td {
 		padding: 4px 3px;
+	}
+
+	.hd-dashboard .hd-table-card table.hd-month-table tbody th {
+		padding-left: 0;
 	}
 }

@@ -181,6 +181,10 @@ test("embed: show picks sections in order, ignores unknown names, defaults to al
 	assert.deepEqual(parseSections("show: grid, patterns"), ["grid", "patterns"]);
 	assert.deepEqual(parseSections("# note\nshow:stats"), ["stats"]);
 	assert.deepEqual(parseSections("show: nothing"), [...SECTIONS]);
+	const { pickedSections } = await import("../src/dashboard-sections.ts");
+	assert.equal(pickedSections(""), null);
+	assert.equal(pickedSections("show: nothing"), null);
+	assert.deepEqual(pickedSections("Show: years"), ["years"]);
 });
 
 test("trend gives no comparison across a month with nothing logged", () => {

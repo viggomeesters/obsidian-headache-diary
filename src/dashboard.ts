@@ -36,7 +36,7 @@ import {
 } from "./stats.ts";
 import { renderNote } from "./quick-log.ts";
 import { describeChange, regimenOn, type RegimenChange } from "./preventive.ts";
-import { parseSections, SECTIONS, type Section } from "./dashboard-sections.ts";
+import { parseSections, pickedSections, SECTIONS, type Section } from "./dashboard-sections.ts";
 
 export const DASHBOARD_VIEW = "headache-diary-dashboard";
 
@@ -79,6 +79,8 @@ export class Dashboard {
 		private readonly root: HTMLElement,
 		private readonly sections: readonly Section[],
 		private readonly embedded: boolean,
+		/** The header with Log today; the tab always shows it, a code block unless it picks sections. */
+		private readonly withHeader = !embedded,
 	) {
 		const today = dateKey(new Date());
 		this.state = {
@@ -125,7 +127,7 @@ export class Dashboard {
 		root.empty();
 		root.addClass("hd-dashboard");
 		root.toggleClass("is-embedded", this.embedded);
-		if (!this.embedded) this.header(root, diary, today);
+		if (this.withHeader) this.header(root, diary, today);
 		for (const section of this.sections) {
 			if (section === "calendar") this.calendar(root, diary, today);
 			if (section === "months") this.months(root, diary, today);
@@ -142,9 +144,12 @@ export class Dashboard {
 
 	private header(root: HTMLElement, diary: Diary, today: string): void {
 		const head = root.createDiv({ cls: "hd-head" });
-		const title = head.createDiv({ cls: "hd-title" });
-		setIcon(title.createSpan({ cls: "hd-title-icon" }), "brain");
-		title.createSpan({ text: "Headache diary" });
+		// In a note the note's own title already names the diary.
+		if (!this.embedded) {
+			const title = head.createDiv({ cls: "hd-title" });
+			setIcon(title.createSpan({ cls: "hd-title-icon" }), "brain");
+			title.createSpan({ text: "Headache diary" });
+		}
 		const actions = head.createDiv({ cls: "hd-head-actions" });
 		const summary = monthSummary(diary, monthOf(today), today);
 		actions.createSpan({
@@ -926,7 +931,9 @@ export class DashboardBlock extends MarkdownRenderChild {
 
 	constructor(plugin: HeadacheDiary, el: HTMLElement, source: string) {
 		super(el);
-		this.dashboard = new Dashboard(plugin, el, parseSections(source), true);
+		// Without a valid choice of sections the block is the whole dashboard, header included.
+		const picked = pickedSections(source);
+		this.dashboard = new Dashboard(plugin, el, picked ?? parseSections(source), true, picked === null);
 	}
 
 	onload(): void {
