@@ -4,7 +4,7 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 
 ![The dashboard in a dark theme: month calendar with a coloured dot per day, the selected day, month cards and the month-by-month grid](docs/images/dashboard-dark.png)
 
-> Version 0.1.0, the first release. Tested on desktop (macOS). The plugin is built to run on mobile as well, but it has not been tested on a phone yet. A doctor export is next. Screenshots use made-up data.
+> Version 0.1.1. Tested on desktop (macOS) and on a phone. A doctor export is next. Screenshots use made-up data.
 
 ## What it does
 
