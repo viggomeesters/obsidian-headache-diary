@@ -35,6 +35,7 @@ A failure before the release exists: fix on `main`, delete the tag and tag again
 Steps 1 and 2 stay the same, except that the pull request needs the `ci/local` status (see CONTRIBUTING.md) instead of the CI job. Then, instead of tagging by hand:
 
 ```bash
+./scripts/release-local.sh 0.1.0 --dry-run   # everything except tagging and publishing
 ./scripts/release-local.sh 0.1.0
 ```
 

@@ -5,12 +5,15 @@
 # styles.css and SHA256SUMS.txt, and read the release back.
 #
 #   ./scripts/release-local.sh 0.1.0
+#   ./scripts/release-local.sh 0.1.0 --dry-run   # everything except tag and publish
 #
 # Only the maintainer, or an agent the maintainer asked to release (RELEASING.md).
 set -eu
 
 fail() { printf 'release-local: %s\n' "$1" >&2; exit 1; }
-[ $# -eq 1 ] || fail "usage: scripts/release-local.sh <version>"
+dry=0
+[ "${2:-}" = "--dry-run" ] && dry=1
+[ $# -eq 1 ] || [ $dry -eq 1 ] || fail "usage: scripts/release-local.sh <version> [--dry-run]"
 version=$1
 printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || fail "version must look like 1.2.3 (no v)"
 command -v gh >/dev/null || fail "gh is required"
@@ -48,6 +51,11 @@ cat SHA256SUMS.txt
 	cat SHA256SUMS.txt
 	printf '```\n'
 } >>notes.md
+
+if [ $dry -eq 1 ]; then
+	printf 'release-local: dry run passed for %s at %s; nothing tagged or published\n' "$version" "$sha"
+	exit 0
+fi
 
 printf '== Tag %s at %s\n' "$version" "$sha"
 git tag -a "$version" -m "$version"
