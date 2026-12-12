@@ -6,7 +6,9 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 
 ## What it does
 
-- **Dashboard.** Click the brain icon and see your diary at a glance: today with one-tap logging and the last seven days, a month calendar with a coloured dot per day, this month compared with the same days of last month, days since your last headache, your pain-free streak, headache days per month (severe and not severe), headache by weekday, and a year of dots to compare years.
+- **Dashboard.** Click the brain icon and see your diary at a glance: a month calendar with a coloured dot per day and the selected day's notes, this month compared with the same days of last month, a month-by-month grid with changes, headache days per month (severe and not severe), headache by weekday, episodes, possible triggers, and a year of dots to compare years.
+- **Notes.** Add a timestamped note to any day; it goes into the day note under *Notes*.
+- **Preventive medication.** Record when you start, change or stop a preventive; the dashboard shows what you take now and marks changes in the calendar and the monthly chart.
 - **Quick log.** Four large choices in one colour scheme — 🟢 no pain, 🟠 pain present, 🔴 severe pain, 🔵 tension headache — then your medication and possible triggers. Every tap saves; there is nothing to confirm. Tap a selected choice again to undo it.
 - **One note per day.** `headache-diary/2026-03-14.md`, with the record in its properties. Use them in Bases, search or any other plugin, and they stay readable if you remove this plugin.
 - **Honest records.** A day you did not log stays unknown. The plugin never fills in "no pain" or "no medication" for you, and it records which medication you took on a day, not doses.
@@ -18,7 +20,7 @@ Headache Diary is a record-keeping tool. It does not diagnose and gives no medic
 
 ## Use
 
-Click the brain icon in the ribbon (or run **Headache Diary: Open dashboard**) to open the dashboard; tap a choice under *Today*, or tap any day to log it in full. **Headache Diary: Log today** opens the full quick log directly; use its arrows for an earlier day.
+Click the brain icon in the ribbon (or run **Headache Diary: Open dashboard**) to open the dashboard. **Log today** in its header opens the quick log for today; tap a day in the calendar to see it and *Edit day* to log it. **Headache Diary: Log today** opens the full quick log directly; use its arrows for an earlier day.
 
 A day note looks like this:
 
@@ -46,12 +48,14 @@ Choosing another option removes a tension marker; any other `headache_type` you 
 
 ## Dashboard
 
-The dashboard has five sections:
+The dashboard has a header and six sections:
 
-- **Today**: one tap logs today's status; the last seven days as dots; *Log details* for medication and triggers.
-- **Month calendar**: one dot per day in the diary colours, a pill when you took medication, a dashed ring for a day you did not log, a ring around today. Tap a day to log it.
+- **Header**: how many days of this month you logged, **Log today**, the overview base, and *Record a preventive medication change*. Below it, the preventive medication you take now.
+- **Month calendar**: one dot per day in the diary colours; small marks for medication, notes and a preventive change; a dashed ring for a day you did not log; a ring around today. Tap a day to show it below the calendar with its medication, triggers and notes, and *Edit day* to log it.
 - **Month cards**: headache, severe, medication and triptan days, each with the change against the same days of the previous month (for a past month, the whole previous month); days since the last headache; your current and longest pain-free streak.
-- **Statistics**: headache days per month over 12 or 24 months, split into severe and not severe, with the average; the last three months against the three before; the share of logged days with a headache per weekday.
+- **Month by month**: a grid of the last 12 or 24 months with logged, headache, severe, not severe, medication and triptan days, each with the change against the month before; the tint shows how high a month is.
+- **Statistics**: headache days per month, split into severe and not severe, with the average and markers for preventive changes; the last three months against the three before; the share of logged days with a headache per weekday.
+- **Patterns**: episodes (headache days in a row count as one) with their number, average length and the longest; possible triggers with their share of headache days and the headache rate on days with and without them.
 - **Year**: one dot per day for a whole year, like a habit tracker.
 
 A day you did not log is never counted as pain-free. The triptan reference (10 days a month, from the ICHD-3 criteria for medication overuse) is shown for orientation only; it is not advice.
@@ -66,7 +70,23 @@ show: months, calendar
 ```
 ````
 
-Sections: `today`, `calendar`, `months`, `stats`, `year`. Without a `show` line you get all of them.
+Sections: `calendar`, `months`, `grid`, `stats`, `patterns`, `year`. Without a `show` line you get all of them.
+
+## Notes
+
+In the quick log, type under *Notes* and press **Add note** (or Cmd/Ctrl+Enter). The note is added to the day note with the time and the status at that moment:
+
+```markdown
+## Notes
+
+- 14:32 · Severe pain — Started behind the left eye
+```
+
+Adding a note never changes other text in the note. You can also write notes yourself as list items under `## Notes`.
+
+## Preventive medication
+
+Run **Headache Diary: Record a preventive medication change** (or the pill bottle in the dashboard header) and choose start, dose change or stop, the medication and the dose. Each change is its own note in `headache-diary/preventive/YYYY-MM-DD.md`; one change per date. A change is not a daily intake and never counts as a medication day.
 
 ## Overview base
 

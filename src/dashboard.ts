@@ -5,13 +5,9 @@ import {
 	type WorkspaceLeaf,
 } from "obsidian";
 import {
-	clearStatus,
 	dateKey,
-	dayStatus,
 	isDateKey,
-	setStatus,
 	STATUS_INFO,
-	STATUSES,
 	type DayStatus,
 } from "./diary.ts";
 import type HeadacheDiary from "./main.ts";
@@ -32,8 +28,12 @@ import {
 	weekdayShares,
 	type Diary,
 	type MonthSummary,
+	episodes,
+	summarizeEpisodes,
+	triggerStats,
 } from "./stats.ts";
-import { choiceTile } from "./tiles.ts";
+import { renderNote } from "./quick-log.ts";
+import { describeChange, regimenOn, type RegimenChange } from "./preventive.ts";
 import { parseSections, SECTIONS, type Section } from "./dashboard-sections.ts";
 
 export const DASHBOARD_VIEW = "headache-diary-dashboard";
@@ -47,6 +47,8 @@ interface State {
 	month: string;
 	year: number;
 	range: 12 | 24;
+	/** The day shown in the day panel under the calendar. */
+	selected: string;
 }
 
 /**
@@ -68,8 +70,12 @@ export class Dashboard {
 			month: monthOf(today),
 			year: Number(today.slice(0, 4)),
 			range: 12,
+			selected: today,
 		};
 	}
+
+	/** Preventive medication changes, read once per render. */
+	private preventive: RegimenChange[] = [];
 
 	/** What the month cards compare with, for screen readers. */
 	private comparedWith = "the previous month";
@@ -93,16 +99,11 @@ export class Dashboard {
 		this.clock = null;
 	}
 
-	/** True when the drawn day is still today; otherwise redraws and returns false. */
-	private stillToday(): boolean {
-		if (dateKey(new Date()) === this.shownDay) return true;
-		this.render();
-		return false;
-	}
-
 	render(): void {
 		const diary = this.plugin.loadDiary();
+		this.preventive = this.plugin.loadPreventive();
 		const today = dateKey(new Date());
+		if (this.state.selected > today) this.state.selected = today;
 		this.shownDay = today;
 		const { root } = this;
 		const scroll = root.scrollTop;
@@ -111,10 +112,11 @@ export class Dashboard {
 		root.toggleClass("is-embedded", this.embedded);
 		if (!this.embedded) this.header(root, diary, today);
 		for (const section of this.sections) {
-			if (section === "today") this.today(root, diary, today);
 			if (section === "calendar") this.calendar(root, diary, today);
 			if (section === "months") this.months(root, diary, today);
+			if (section === "grid") this.grid(root, diary, today);
 			if (section === "stats") this.stats(root, diary, today);
+			if (section === "patterns") this.patterns(root, diary, today);
 			if (section === "year") this.year(root, diary, today);
 		}
 		root.scrollTop = scroll;
@@ -133,71 +135,23 @@ export class Dashboard {
 			cls: "hd-pill",
 			text: `${summary.logged}/${summary.elapsed} logged`,
 		});
+		const log = actions.createEl("button", { cls: "hd-log-today mod-cta" });
+		setIcon(log.createSpan({ cls: "hd-log-icon", attr: { "aria-hidden": "true" } }), "plus");
+		log.createSpan({ text: "Log today" });
+		log.addEventListener("click", () => this.plugin.openQuickLog(dateKey(new Date())));
 		this.iconButton(
 			actions,
 			"table",
 			"Open the overview base",
 			() => void this.plugin.openOverview(),
 		);
-	}
-
-	// --- Today ---
-
-	private today(root: HTMLElement, diary: Diary, today: string): void {
-		const card = this.card(root, "hd-today");
-		const top = card.createDiv({ cls: "hd-row" });
-		top.createDiv({ cls: "hd-card-title", text: `Today · ${longDate(today)}` });
-		const status = diary.get(today)?.status ?? "unknown";
-		top.createDiv({ cls: "hd-muted", text: STATUS_INFO[status].label });
-
-		const tiles = card.createDiv({ cls: "hd-grid" });
-		for (const choice of STATUSES) {
-			const info = STATUS_INFO[choice];
-			choiceTile(
-				tiles,
-				info.label,
-				status === choice,
-				`hd-tone-${choice}`,
-				info.icon,
-				() => {
-					// After midnight the tiles would write to yesterday: redraw instead.
-					if (!this.stillToday()) return;
-					void this.plugin
-						.updateDay(today, (fm) =>
-							dayStatus(fm) === choice
-								? clearStatus(fm, today)
-								: setStatus(fm, today, choice),
-						)
-						.catch((error) =>
-							console.error("Headache diary: could not save", error),
-						);
-				},
-			);
+		this.iconButton(actions, "pill-bottle", "Record a preventive medication change", () => this.plugin.openPreventive());
+		const regimen = regimenOn(this.preventive, today);
+		if (regimen.length) {
+			const line = root.createDiv({ cls: "hd-regimen" });
+			setIcon(line.createSpan({ cls: "hd-regimen-icon", attr: { "aria-hidden": "true" } }), "pill-bottle");
+			line.createSpan({ text: `Preventive: ${regimen.map((c) => `${describeChange(c)} since ${longDate(c.date)}`).join(" · ")}` });
 		}
-
-		const week = card.createDiv({ cls: "hd-week" });
-		for (let back = 6; back >= 0; back--) {
-			const date = addDays(today, -back);
-			const cell = week.createEl("button", {
-				cls: "hd-week-day",
-				attr: { "aria-label": `${longDate(date)}: ${label(diary, date)}` },
-			});
-			cell.createDiv({ cls: "hd-week-name", text: WEEKDAYS[weekday(date)] });
-			this.dot(cell, diary, date, today);
-			cell.addEventListener("click", () => this.plugin.openQuickLog(date));
-		}
-		const more = card.createDiv({ cls: "hd-row hd-footnote" });
-		more.createSpan({
-			cls: "hd-muted",
-			text: "Medication and triggers are in the full log.",
-		});
-		const open = more.createEl("button", {
-			cls: "hd-link",
-			text: "Log details",
-		});
-		open.addEventListener("click", () => {
-			if (this.stillToday()) this.plugin.openQuickLog(today);
-		});
 	}
 
 	// --- Month calendar ---
@@ -238,10 +192,11 @@ export class Dashboard {
 					"hd-month-day",
 					`hd-tone-${toneOf(status)}`,
 					...(date === today ? ["is-today"] : []),
+					...(date === this.state.selected ? ["is-selected"] : []),
 					...(isHeadache(status) ? ["is-headache"] : []),
 				],
 				attr: {
-					"aria-label": `${longDate(date)}: ${label(diary, date)}${day?.medication ? ", medication taken" : ""}`,
+					"aria-label": `${longDate(date)}: ${label(diary, date)}${day?.medication ? ", medication taken" : ""}${day?.notes ? `, ${day.notes} ${day.notes === 1 ? "note" : "notes"}` : ""}`,
 				},
 			});
 			cell.disabled = future;
@@ -251,16 +206,18 @@ export class Dashboard {
 			});
 			const marks = cell.createDiv({ cls: "hd-month-marks" });
 			this.dot(marks, diary, date, today);
-			if (day?.medication)
-				setIcon(
-					marks.createSpan({
-						cls: "hd-pill-icon",
-						attr: { "aria-hidden": "true" },
-					}),
-					"pill",
-				);
+			if (day?.medication) this.mark(marks, "pill");
+			if (day?.notes) this.mark(marks, "message-square");
+			if (this.preventive.some((c) => c.date === date)) this.mark(marks, "pill-bottle", "hd-mark-preventive");
+			cell.setAttr("aria-pressed", String(date === this.state.selected));
 			if (!future)
-				cell.addEventListener("click", () => this.plugin.openQuickLog(date));
+				cell.addEventListener("click", () => {
+					this.state.selected = date;
+					this.render();
+				});
+			cell.addEventListener("dblclick", () => {
+				if (!future) this.plugin.openQuickLog(date);
+			});
 		}
 
 		const s = monthSummary(diary, this.state.month, today);
@@ -282,6 +239,7 @@ export class Dashboard {
 			});
 			item.createSpan({ text: STATUS_INFO[status].label });
 		}
+		this.dayPanel(card, diary, today);
 		const facts = card.createDiv({ cls: "hd-calendar-facts" });
 		this.fact(facts, "calendar-check", `${s.logged}/${s.elapsed}`, "Logged");
 		this.fact(facts, "circle-dot", String(s.headache), "Headache");
@@ -516,6 +474,14 @@ export class Dashboard {
 					"text-anchor": "middle",
 				}).textContent = shortMonth(m.month);
 		});
+		for (const c of this.preventive) {
+			const i = series.findIndex((m) => m.month === monthOf(c.date));
+			if (i === -1) continue;
+			const x = pad.left + i * step + step / 2;
+			const line = svgEl(svg, "line", { x1: x, x2: x, y1: pad.top - 4, y2: y(0), class: "hd-chart-marker" });
+			svgEl(line, "title", {}).textContent = `${longDate(c.date)}: ${describeChange(c)}`;
+			svgEl(svg, "circle", { cx: x, cy: pad.top - 4, r: 3, class: "hd-chart-marker-dot" });
+		}
 		if (average !== null) {
 			svgEl(svg, "line", {
 				x1: pad.left,
@@ -628,7 +594,139 @@ export class Dashboard {
 		);
 	}
 
+	/** The selected day: status, medication, triggers, preventive changes and notes. */
+	private dayPanel(card: HTMLElement, diary: Diary, today: string): void {
+		const date = this.state.selected;
+		if (monthOf(date) !== this.state.month) return;
+		const day = diary.get(date);
+		const status = day?.status ?? "unknown";
+		const panel = card.createDiv({ cls: ["hd-day-panel", `hd-tone-${toneOf(status)}`] });
+		const top = panel.createDiv({ cls: "hd-row" });
+		const title = top.createDiv({ cls: "hd-day-title" });
+		this.dot(title, diary, date, today);
+		title.createSpan({ cls: "hd-card-title", text: date === today ? `Today · ${longDate(date)}` : longDate(date) });
+		title.createSpan({ cls: "hd-muted", text: STATUS_INFO[status].label });
+		const edit = top.createEl("button", { cls: "hd-text-button", text: date === today && status === "unknown" ? "Log this day" : "Edit day" });
+		edit.addEventListener("click", () => this.plugin.openQuickLog(date));
+
+		const facts: string[] = [];
+		const fm = day;
+		if (fm?.medication) facts.push("Medication taken");
+		const changes = this.preventive.filter((c) => c.date === date).map(describeChange);
+		if (changes.length) facts.push(...changes);
+		if (fm?.triggers.length) facts.push(`Possible triggers: ${fm.triggers.join(", ")}`);
+		if (facts.length) panel.createDiv({ cls: "hd-muted", text: facts.join(" · ") });
+
+		const notes = panel.createDiv({ cls: "hd-notes" });
+		void this.plugin
+			.readDayNotes(date)
+			.then((list) => {
+				if (!list.length) notes.createDiv({ cls: "hd-muted", text: "No notes. Add one with Edit day." });
+				for (const note of list) renderNote(notes, note);
+			})
+			.catch(() => notes.createDiv({ cls: "hd-muted", text: "The notes of this day could not be read." }));
+	}
+
+	// --- Month grid ---
+
+	private grid(root: HTMLElement, diary: Diary, today: string): void {
+		const wrap = root.createDiv({ cls: "hd-section" });
+		const head = wrap.createDiv({ cls: "hd-row" });
+		head.createDiv({ cls: "hd-section-title", text: "Month by month" });
+		head.createDiv({ cls: "hd-muted", text: "Days, with the change against the month before" });
+		const series = monthSeries(diary, monthOf(today), this.state.range + 1, today);
+		const columns: [keyof MonthSummary, string, string][] = [
+			["headache", "Headache", "pain"],
+			["severe", "Severe", "severe"],
+			["nonSevere", "Not severe", "pain"],
+			["medication", "Medication", "none"],
+			["triptan", "Triptan", "tension"],
+		];
+		const max = new Map(columns.map(([key]) => [key, Math.max(1, ...series.map((m) => Number(m[key])))]));
+		const card = this.card(wrap, "hd-table-card");
+		const table = card.createEl("table", { cls: "hd-month-table" });
+		const headRow = table.createTHead().insertRow();
+		headRow.createEl("th", { text: "Month" });
+		headRow.createEl("th", { text: "Logged" });
+		for (const [, title] of columns) headRow.createEl("th", { text: title });
+		const body = table.createTBody();
+		for (let i = series.length - 1; i >= 1; i--) {
+			const m = series[i];
+			const prev = series[i - 1];
+			const row = body.insertRow();
+			const running = m.month === monthOf(today);
+			row.createEl("th", { text: `${shortMonth(m.month)} ${m.month.slice(0, 4)}${running ? " *" : ""}`, attr: { scope: "row" } });
+			row.createEl("td", { cls: "hd-muted", text: `${m.logged}/${m.elapsed}` });
+			for (const [key, , tone] of columns) {
+				const value = Number(m[key]);
+				const delta = value - Number(prev[key]);
+				const cell = row.createEl("td", { cls: ["hd-grid-cell", `hd-tone-${tone}`] });
+				cell.setCssProps({ "--hd-strength": String(value / (max.get(key) ?? 1)) });
+				cell.createSpan({ cls: "hd-grid-value", text: String(value) });
+				// No change against a month without anything logged: that month is unknown, not zero.
+				if (!running && prev.logged > 0) {
+					cell.createSpan({
+						cls: ["hd-delta", delta > 0 ? "is-up" : delta < 0 ? "is-down" : "is-same"],
+						text: delta === 0 ? "±0" : signed(delta, 0),
+					});
+				}
+			}
+		}
+		card.createDiv({ cls: "hd-muted", text: "* Month so far; its change is in the month cards above." });
+	}
+
+	// --- Patterns: triggers and episodes ---
+
+	private patterns(root: HTMLElement, diary: Diary, today: string): void {
+		const from = addMonths(monthOf(today), -this.state.range + 1) + "-01";
+		const wrap = root.createDiv({ cls: "hd-section" });
+		const head = wrap.createDiv({ cls: "hd-row" });
+		head.createDiv({ cls: "hd-section-title", text: "Patterns" });
+		head.createDiv({ cls: "hd-muted", text: `Last ${this.state.range} months` });
+		const cards = wrap.createDiv({ cls: "hd-two" });
+
+		// An episode that began before the period counts with its full length.
+		const ep = summarizeEpisodes(episodes(diary, "0000-01-01", today).filter((e) => e.end >= from));
+		const epCard = this.card(cards, "hd-episodes");
+		epCard.createDiv({ cls: "hd-card-title", text: "Episodes" });
+		epCard.createDiv({ cls: "hd-muted", text: "Headache days in a row count as one episode." });
+		const epFacts = epCard.createDiv({ cls: "hd-episode-facts" });
+		this.fact(epFacts, "activity", String(ep.count), "Episodes");
+		this.fact(epFacts, "timer", ep.averageLength === null ? "—" : ep.averageLength.toFixed(1), "Days on average");
+		this.fact(epFacts, "layers", String(ep.multiDay), "Two days or more");
+		if (ep.longest) {
+			const l = ep.longest;
+			epCard.createDiv({ cls: "hd-muted", text: `Longest: ${l.length} ${l.length === 1 ? "day" : "days"}, ${longDate(l.start)}${l.length > 1 ? ` – ${longDate(l.end)}` : ""}${l.severe ? ", with a severe day" : ""}.` });
+		}
+
+		const trigCard = this.card(cards, "hd-triggers");
+		trigCard.createDiv({ cls: "hd-card-title", text: "Possible triggers" });
+		const stats = triggerStats(diary, from, today).slice(0, 6);
+		if (!stats.length) {
+			trigCard.createDiv({ cls: "hd-muted", text: "No triggers logged in this period." });
+			return;
+		}
+		trigCard.createDiv({ cls: "hd-muted", text: "Share of headache days that list the trigger." });
+		const list = trigCard.createDiv({ cls: "hd-weekdays" });
+		for (const t of stats) {
+			const row = list.createDiv({ cls: "hd-weekday-row hd-trigger-row" });
+			row.setAttrs({ role: "img", "aria-label": `${t.name}: on ${t.headacheDays} headache days; headache on ${pct(t.rateWith)} of days with it${t.rateWithout === null ? "" : ` and ${pct(t.rateWithout)} without`}` });
+			row.createSpan({ cls: "hd-weekday-name", text: t.name });
+			const bar = row.createDiv({ cls: "hd-weekday-bar" });
+			bar.createDiv({ cls: "hd-weekday-fill" }).setCssProps({ "--hd-fill": pct(t.shareOfHeadache) });
+			row.createSpan({ cls: "hd-weekday-value", text: pct(t.shareOfHeadache) });
+		}
+		const top = stats[0];
+		if (top.rateWithout !== null) {
+			trigCard.createDiv({ cls: "hd-muted", text: `On days with ${top.name}: headache ${pct(top.rateWith)} of the time, against ${pct(top.rateWithout)} on other logged days.` });
+		}
+	}
+
 	// --- Pieces ---
+
+	private mark(parent: HTMLElement, icon: string, cls = ""): void {
+		setIcon(parent.createSpan({ cls: ["hd-mark", ...(cls ? [cls] : [])], attr: { "aria-hidden": "true" } }), icon);
+	}
 
 	private card(parent: HTMLElement, cls: string): HTMLElement {
 		return parent.createDiv({ cls: ["hd-card", cls] });
@@ -821,6 +919,10 @@ function fullWeekday(index: number): string {
 		"Saturday",
 		"Sunday",
 	][index];
+}
+
+function pct(value: number): string {
+	return `${Math.round(value * 100)}%`;
 }
 
 function signed(value: number, digits: number): string {

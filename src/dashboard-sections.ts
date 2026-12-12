@@ -1,5 +1,5 @@
 // The sections of the dashboard and the `show:` line of a headache-diary code block.
-export const SECTIONS = ["today", "calendar", "months", "stats", "year"] as const;
+export const SECTIONS = ["calendar", "months", "grid", "stats", "patterns", "year"] as const;
 export type Section = (typeof SECTIONS)[number];
 
 export function parseSections(source: string): Section[] {

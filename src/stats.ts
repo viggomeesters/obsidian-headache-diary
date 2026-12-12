@@ -17,22 +17,23 @@ export interface DayRecord {
 	/** Medication taken (medication_status: taken, or medication listed). */
 	medication: boolean;
 	classes: MedicationClass[];
+	triggers: string[];
+	/** Number of notes in the day's Notes section. */
+	notes: number;
 }
 
 /** All day records by date (YYYY-MM-DD). */
 export type Diary = Map<string, DayRecord>;
 
-export function toRecord(
-	date: string,
-	fm: Frontmatter,
-	medications: Medication[],
-): DayRecord {
+export function toRecord(date: string, fm: Frontmatter, medications: Medication[], notes = 0): DayRecord {
 	const listed = readList(fm, KEYS.medication).length > 0;
 	return {
 		date,
 		status: dayStatus(fm),
 		medication: fm[KEYS.medicationStatus] === "taken" || listed,
 		classes: medicationClasses(fm, medications),
+		triggers: readList(fm, KEYS.triggers),
+		notes,
 	};
 }
 
@@ -274,4 +275,89 @@ export function firstDate(diary: Diary): string | null {
 	let first: string | null = null;
 	for (const date of diary.keys()) if (!first || date < first) first = date;
 	return first;
+}
+
+// --- Triggers ---
+
+export interface TriggerStat {
+	name: string;
+	/** Logged days that list the trigger. */
+	days: number;
+	/** Of those, days with a headache. */
+	headacheDays: number;
+	/** Share of all headache days in the period that list the trigger. */
+	shareOfHeadache: number;
+	/** Headache rate on logged days with the trigger, and without it. */
+	rateWith: number;
+	rateWithout: number | null;
+}
+
+/** Triggers on logged days in the period, most frequent on headache days first. */
+export function triggerStats(diary: Diary, from: string, to: string): TriggerStat[] {
+	const days = [...diary.values()].filter((d) => d.date >= from && d.date <= to && isLogged(d.status));
+	const headacheTotal = days.filter((d) => isHeadache(d.status)).length;
+	const names = new Map<string, string>();
+	for (const day of days) for (const t of day.triggers) if (!names.has(t.trim().toLowerCase())) names.set(t.trim().toLowerCase(), t.trim());
+	const stats: TriggerStat[] = [];
+	for (const [key, name] of names) {
+		const has = (d: DayRecord) => d.triggers.some((t) => t.trim().toLowerCase() === key);
+		const withT = days.filter(has);
+		const without = days.filter((d) => !has(d));
+		const headacheWith = withT.filter((d) => isHeadache(d.status)).length;
+		stats.push({
+			name,
+			days: withT.length,
+			headacheDays: headacheWith,
+			shareOfHeadache: headacheTotal ? headacheWith / headacheTotal : 0,
+			rateWith: withT.length ? headacheWith / withT.length : 0,
+			rateWithout: without.length ? without.filter((d) => isHeadache(d.status)).length / without.length : null,
+		});
+	}
+	return stats.sort((a, b) => b.headacheDays - a.headacheDays || b.days - a.days || a.name.localeCompare(b.name));
+}
+
+// --- Episodes ---
+
+export interface Episode {
+	start: string;
+	end: string;
+	/** Days in a row with a headache. */
+	length: number;
+	severe: boolean;
+}
+
+/** Consecutive headache days form one episode; a day without a headache or not logged ends it. */
+export function episodes(diary: Diary, from: string, to: string): Episode[] {
+	const dates = [...diary.values()]
+		.filter((d) => d.date >= from && d.date <= to && isHeadache(d.status))
+		.sort((a, b) => a.date.localeCompare(b.date));
+	const list: Episode[] = [];
+	for (const day of dates) {
+		const last = list[list.length - 1];
+		if (last && daysBetween(last.end, day.date) === 1) {
+			last.end = day.date;
+			last.length++;
+			last.severe ||= day.status === "severe";
+		} else list.push({ start: day.date, end: day.date, length: 1, severe: day.status === "severe" });
+	}
+	return list;
+}
+
+export interface EpisodeSummary {
+	count: number;
+	averageLength: number | null;
+	longest: Episode | null;
+	/** Episodes of two days or more. */
+	multiDay: number;
+}
+
+export function summarizeEpisodes(list: Episode[]): EpisodeSummary {
+	if (!list.length) return { count: 0, averageLength: null, longest: null, multiDay: 0 };
+	const longest = list.reduce((a, b) => (b.length > a.length ? b : a));
+	return {
+		count: list.length,
+		averageLength: list.reduce((n, e) => n + e.length, 0) / list.length,
+		longest,
+		multiDay: list.filter((e) => e.length > 1).length,
+	};
 }
