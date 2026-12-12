@@ -1,0 +1,10 @@
+{
+  "id": "headache-diary",
+  "name": "Headache Diary",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.7",
+  "description": "A quick, private headache and migraine diary: log a day in a few taps, stored as plain Markdown notes.",
+  "author": "viggomeesters",
+  "authorUrl": "https://github.com/viggomeesters",
+  "isDesktopOnly": false
+}
