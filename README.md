@@ -75,7 +75,7 @@ show: months, calendar
 ```
 ````
 
-Sections: `calendar`, `months`, `grid`, `years`, `stats`, `patterns`, `year`. Without a `show` line you get all of them.
+Sections: `calendar`, `months`, `grid`, `years`, `stats`, `patterns`, `year`. Without a `show` line you get the whole dashboard, including its header with *Log today*.
 
 ## Notes
 
