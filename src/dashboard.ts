@@ -31,6 +31,8 @@ import {
 	episodes,
 	summarizeEpisodes,
 	triggerStats,
+	yearSummary,
+	sameDayLastYear,
 } from "./stats.ts";
 import { renderNote } from "./quick-log.ts";
 import { describeChange, regimenOn, type RegimenChange } from "./preventive.ts";
@@ -42,6 +44,19 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SVG = "http://www.w3.org/2000/svg";
 /** The ICHD-3 reference for triptans: medication overuse from 10 days a month. */
 const TRIPTAN_REFERENCE = 10;
+
+type GridKey = "headache" | "severe" | "nonSevere" | "medication" | "triptan";
+
+interface GridRow {
+	label: string;
+	summary: MonthSummary;
+	/** The period to compare with, or null for no change column. */
+	previous: MonthSummary | null;
+	/** What `previous` is, for screen readers. */
+	compare: string;
+	/** Show the headache days per month (years). */
+	perMonth?: boolean;
+}
 
 interface State {
 	month: string;
@@ -115,6 +130,7 @@ export class Dashboard {
 			if (section === "calendar") this.calendar(root, diary, today);
 			if (section === "months") this.months(root, diary, today);
 			if (section === "grid") this.grid(root, diary, today);
+			if (section === "years") this.years(root, diary, today);
 			if (section === "stats") this.stats(root, diary, today);
 			if (section === "patterns") this.patterns(root, diary, today);
 			if (section === "year") this.year(root, diary, today);
@@ -627,7 +643,7 @@ export class Dashboard {
 			.catch(() => notes.createDiv({ cls: "hd-muted", text: "The notes of this day could not be read." }));
 	}
 
-	// --- Month grid ---
+	// --- Month and year grids ---
 
 	private grid(root: HTMLElement, diary: Diary, today: string): void {
 		const wrap = root.createDiv({ cls: "hd-section" });
@@ -635,44 +651,97 @@ export class Dashboard {
 		head.createDiv({ cls: "hd-section-title", text: "Month by month" });
 		head.createDiv({ cls: "hd-muted", text: "Days, with the change against the month before" });
 		const series = monthSeries(diary, monthOf(today), this.state.range + 1, today);
-		const columns: [keyof MonthSummary, string, string][] = [
-			["headache", "Headache", "pain"],
-			["severe", "Severe", "severe"],
-			["nonSevere", "Not severe", "pain"],
-			["medication", "Medication", "none"],
-			["triptan", "Triptan", "tension"],
-		];
-		const max = new Map(columns.map(([key]) => [key, Math.max(1, ...series.map((m) => Number(m[key])))]));
-		const card = this.card(wrap, "hd-table-card");
-		const table = card.createEl("table", { cls: "hd-month-table" });
-		const headRow = table.createTHead().insertRow();
-		headRow.createEl("th", { text: "Month" });
-		headRow.createEl("th", { text: "Logged" });
-		for (const [, title] of columns) headRow.createEl("th", { text: title });
-		const body = table.createTBody();
+		const rows: GridRow[] = [];
 		for (let i = series.length - 1; i >= 1; i--) {
 			const m = series[i];
-			const prev = series[i - 1];
-			const row = body.insertRow();
 			const running = m.month === monthOf(today);
-			row.createEl("th", { text: `${shortMonth(m.month)} ${m.month.slice(0, 4)}${running ? " *" : ""}`, attr: { scope: "row" } });
-			row.createEl("td", { cls: "hd-muted", text: `${m.logged}/${m.elapsed}` });
-			for (const [key, , tone] of columns) {
-				const value = Number(m[key]);
-				const delta = value - Number(prev[key]);
-				const cell = row.createEl("td", { cls: ["hd-grid-cell", `hd-tone-${tone}`] });
+			rows.push({
+				label: `${shortMonth(m.month)} ${m.month.slice(0, 4)}${running ? " *" : ""}`,
+				summary: m,
+				previous: running ? null : series[i - 1],
+				compare: "the month before",
+			});
+		}
+		const card = this.card(wrap, "hd-table-card");
+		this.periodTable(card, "Month", rows);
+		card.createDiv({ cls: "hd-muted", text: "* Month so far; its change is in the month cards above." });
+	}
+
+	private years(root: HTMLElement, diary: Diary, today: string): void {
+		const first = Number((firstDate(diary) ?? today).slice(0, 4));
+		const current = Number(today.slice(0, 4));
+		const wrap = root.createDiv({ cls: "hd-section" });
+		const head = wrap.createDiv({ cls: "hd-row" });
+		head.createDiv({ cls: "hd-section-title", text: "Year by year" });
+		head.createDiv({ cls: "hd-muted", text: "This year is compared with the same days last year" });
+		const rows: GridRow[] = [];
+		for (let year = current; year >= Math.min(first, current); year--) {
+			const running = year === current;
+			const summary = yearSummary(diary, year, today);
+			// The running year against the same period a year earlier; a past year against the whole year before.
+			const previous = year > first ? yearSummary(diary, year - 1, running ? sameDayLastYear(today) : today) : null;
+			rows.push({
+				label: running ? `${year} so far` : String(year),
+				summary,
+				previous,
+				compare: running ? "the same days last year" : "the year before",
+				perMonth: true,
+			});
+		}
+		const card = this.card(wrap, "hd-table-card");
+		this.periodTable(card, "Year", rows);
+	}
+
+	/**
+	 * A table of periods. One neutral scale per column (darker is more days) and the
+	 * change as quiet text, so the colours never compete with the diary colours.
+	 */
+	private periodTable(card: HTMLElement, first: string, rows: GridRow[]): void {
+		const columns: [GridKey, string][] = [
+			["headache", "Headache"],
+			["severe", "Severe"],
+			["nonSevere", "Not severe"],
+			["medication", "Medication"],
+			["triptan", "Triptan"],
+		];
+		const perMonth = rows.some((r) => r.perMonth);
+		const max = new Map(columns.map(([key]) => [key, Math.max(1, ...rows.map((r) => r.summary[key]))]));
+		const table = card.createEl("table", { cls: "hd-month-table", attr: { "aria-label": `${first} by ${first.toLowerCase()}` } });
+		const headRow = table.createTHead().insertRow();
+		headRow.createEl("th", { text: first });
+		headRow.createEl("th", { text: "Logged" });
+		for (const [, title] of columns) headRow.createEl("th", { text: title });
+		if (perMonth) headRow.createEl("th", { text: "Headache a month" });
+		const body = table.createTBody();
+		for (const row of rows) {
+			const tr = body.insertRow();
+			const s = row.summary;
+			tr.createEl("th", { text: row.label, attr: { scope: "row" } });
+			tr.createEl("td", { cls: "hd-muted", text: `${s.logged}/${s.elapsed}` });
+			// Only compare periods logged about equally well: unlogged days are unknown, not zero.
+			const prev = row.previous && comparable(s, row.previous) ? row.previous : null;
+			for (const [key, title] of columns) {
+				const value = s[key];
+				const cell = tr.createEl("td", { cls: "hd-grid-cell" });
 				cell.setCssProps({ "--hd-strength": String(value / (max.get(key) ?? 1)) });
 				cell.createSpan({ cls: "hd-grid-value", text: String(value) });
-				// No change against a month without anything logged: that month is unknown, not zero.
-				if (!running && prev.logged > 0) {
-					cell.createSpan({
-						cls: ["hd-delta", delta > 0 ? "is-up" : delta < 0 ? "is-down" : "is-same"],
-						text: delta === 0 ? "±0" : signed(delta, 0),
-					});
-				}
+				if (prev) this.change(cell, value - prev[key], `${title} ${signed(value - prev[key], 0)} compared with ${row.compare}`);
+			}
+			if (perMonth) {
+				// Per logged day, scaled to a month, so a partly logged year is not pulled down.
+				tr.createEl("td", { cls: "hd-grid-plain", text: s.logged >= 30 ? ((s.headache / s.logged) * 30.44).toFixed(1) : "—" });
 			}
 		}
-		card.createDiv({ cls: "hd-muted", text: "* Month so far; its change is in the month cards above." });
+	}
+
+	private change(cell: HTMLElement, delta: number, label: string): void {
+		const change = cell.createSpan({
+			cls: ["hd-change", delta > 0 ? "is-up" : delta < 0 ? "is-down" : "is-same"],
+			attr: { role: "img", "aria-label": label },
+		});
+		// Only the arrow carries the colour; the number stays readable in every theme.
+		change.createSpan({ cls: "hd-change-arrow", text: delta === 0 ? "=" : delta > 0 ? "▲" : "▼" });
+		if (delta !== 0) change.createSpan({ text: ` ${Math.abs(delta)}` });
 	}
 
 	// --- Patterns: triggers and episodes ---
@@ -919,6 +988,14 @@ function fullWeekday(index: number): string {
 		"Saturday",
 		"Sunday",
 	][index];
+}
+
+/** Two periods are comparable when their share of logged days differs by less than a fifth. */
+function comparable(a: MonthSummary, b: MonthSummary): boolean {
+	if (!a.elapsed || !b.elapsed || !b.logged) return false;
+	const ca = a.logged / a.elapsed;
+	const cb = b.logged / b.elapsed;
+	return Math.min(ca, cb) >= 0.8 * Math.max(ca, cb);
 }
 
 function pct(value: number): string {

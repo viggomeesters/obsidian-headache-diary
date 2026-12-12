@@ -237,3 +237,18 @@ test("episodes: consecutive headache days, broken by a gap or a pain-free day", 
 	assert.equal(s.multiDay, 2);
 	assert.equal(summarizeEpisodes([]).averageLength, null);
 });
+
+test("year summaries add up months; the running year compares with the same days last year", async () => {
+	const { yearSummary, sameDayLastYear } = await import("../src/stats.ts");
+	const d = diary({ "2025-02-10": pain, "2025-11-30": severe, "2026-01-05": pain, "2026-03-01": { ...severe, medication: ["Sumatriptan"], medication_status: "taken" } });
+	const y2025 = yearSummary(d, 2025, "2026-03-10");
+	assert.deepEqual([y2025.month, y2025.elapsed, y2025.headache, y2025.severe], ["2025", 365, 2, 1]);
+	const y2026 = yearSummary(d, 2026, "2026-03-10");
+	assert.deepEqual([y2026.elapsed, y2026.headache, y2026.triptan], [69, 2, 1]);
+	const lastYearSoFar = yearSummary(d, 2025, sameDayLastYear("2026-03-10"));
+	assert.deepEqual([lastYearSoFar.elapsed, lastYearSoFar.headache], [69, 1]);
+	assert.equal(sameDayLastYear("2024-02-29"), "2023-02-28");
+	assert.equal(yearSummary(d, 2024, "2026-03-10").elapsed, 366);
+	assert.equal(yearSummary(d, 2027, "2026-03-10").elapsed, 0);
+	assert.equal(yearSummary(d, 2026, "2025-12-31").elapsed, 0);
+});

@@ -361,3 +361,27 @@ export function summarizeEpisodes(list: Episode[]): EpisodeSummary {
 		multiDay: list.filter((e) => e.length > 1).length,
 	};
 }
+
+// --- Years ---
+
+/** A whole year (or the part up to `until`) summed like a month; `month` holds the year. */
+export function yearSummary(diary: Diary, year: number, until: string): MonthSummary {
+	const label = String(year).padStart(4, "0");
+	const total = monthSummary(diary, `${label}-01`, until);
+	total.month = label;
+	for (let m = 2; m <= 12; m++) {
+		const s = monthSummary(diary, `${label}-${String(m).padStart(2, "0")}`, until);
+		for (const key of ["elapsed", "logged", "painFree", "headache", "severe", "nonSevere", "tension", "medication", "triptan", "analgesic"] as const) {
+			total[key] += s[key];
+		}
+	}
+	return total;
+}
+
+/** The same calendar day one year earlier; 29 February becomes 28 February. */
+export function sameDayLastYear(date: string): string {
+	const [y, m, d] = date.split("-");
+	const year = String(Number(y) - 1).padStart(4, "0");
+	const day = m === "02" && d === "29" ? "28" : d;
+	return `${year}-${m}-${day}`;
+}

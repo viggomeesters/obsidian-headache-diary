@@ -737,17 +737,36 @@
 
 .hd-grid-cell {
 	border-radius: var(--radius-s);
-	background-color: rgba(var(--hd-tone), calc(0.05 + var(--hd-strength, 0) * 0.35));
+	/* One neutral scale for every column: darker is more days. */
+	background-color: rgba(var(--mono-rgb-100, 128, 128, 128), calc(0.04 + var(--hd-strength, 0) * 0.22));
+}
+
+.theme-light .hd-grid-cell {
+	background-color: rgba(var(--mono-rgb-100, 128, 128, 128), calc(0.03 + var(--hd-strength, 0) * 0.1));
 }
 
 .hd-grid-value {
 	font-weight: var(--font-semibold);
 }
 
-.hd-grid-cell .hd-delta {
-	margin-left: 4px;
-	padding: 0 4px;
+.hd-grid-plain {
+	color: var(--text-muted);
+}
+
+.hd-change {
+	margin-left: 6px;
+	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
+	font-weight: var(--font-normal);
+}
+
+/* Only the arrow is coloured: more headache orange, fewer green; the number stays muted. */
+.hd-change.is-up .hd-change-arrow {
+	color: var(--color-orange);
+}
+
+.hd-change.is-down .hd-change-arrow {
+	color: var(--color-green);
 }
 
 /* Patterns */
