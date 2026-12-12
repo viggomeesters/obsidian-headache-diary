@@ -25,6 +25,7 @@ for (let day = start; day <= end; day = new Date(day.getTime() + 86_400_000)) {
 	const month = day.getUTCMonth();
 	const chance = 0.16 + (sunday ? 0.22 : 0) + ([5, 6, 9].includes(month) ? 0.08 : 0);
 	const lines = [`date: ${date}`];
+	let note = "";
 	if (random() < chance) {
 		const roll = random();
 		const tension = roll < 0.15;
@@ -40,8 +41,13 @@ for (let day = start; day <= end; day = new Date(day.getTime() + 86_400_000)) {
 			lines.push("medication_class:", ...classes.map((c) => `  - ${c}`));
 		} else lines.push("medication_status: none");
 		if (random() < 0.4) lines.push("triggers:", `  - ${["Sleep", "Stress", "Food"][Math.floor(random() * 3)]}`);
+		if (random() < 0.3) {
+			const label = tension ? "Tension" : severe ? "Severe pain" : "Pain present";
+			note = `\n## Notes\n\n- ${String(7 + Math.floor(random() * 14)).padStart(2, "0")}:${random() < 0.5 ? "15" : "40"} · ${label} — ${["Started behind the left eye", "Woke up with it", "Better after a nap", "Came back in the evening"][Math.floor(random() * 4)]}\n`;
+		}
 	} else {
 		lines.push("pain: none");
+		if (random() < 0.1) lines.push("triggers:", `  - ${["Sleep", "Stress", "Food"][Math.floor(random() * 3)]}`);
 	}
 	const path = join(folder, `${date}.md`);
 	// Never overwrite: a wrong path must not replace a real diary.
@@ -49,7 +55,18 @@ for (let day = start; day <= end; day = new Date(day.getTime() + 86_400_000)) {
 		skipped++;
 		continue;
 	}
-	writeFileSync(path, `---\n${lines.join("\n")}\n---\n`, { flag: "wx" });
+	writeFileSync(path, `---\n${lines.join("\n")}\n---\n${note}`, { flag: "wx" });
 	count++;
 }
-console.log(`wrote ${count} synthetic day notes to ${folder}${skipped ? `; left ${skipped} existing notes untouched` : ""}`);
+// Two preventive medication changes, as their own notes.
+const preventive = join(folder, "preventive");
+mkdirSync(preventive, { recursive: true });
+const year = Number(until.slice(0, 4));
+let changes = 0;
+for (const [date, change, dose] of [[`${year - 1}-03-01`, "start", "40 mg"], [`${year}-05-01`, "dose", "20 mg"]]) {
+	const path = join(preventive, `${date}.md`);
+	if (date > until || existsSync(path)) continue;
+	changes++;
+	writeFileSync(path, `---\ndate: ${date}\nchange: ${change}\nmedication: "Propranolol"\ndose: "${dose}"\n---\n`, { flag: "wx" });
+}
+console.log(`wrote ${count} synthetic day notes and ${changes} preventive changes to ${folder}${skipped ? `; left ${skipped} existing notes untouched` : ""}`);

@@ -18,10 +18,15 @@ import {
 } from "./diary.ts";
 import type HeadacheDiary from "./main.ts";
 import { choiceTile } from "./tiles.ts";
+import type { DayNote } from "./notes.ts";
 
 /** Big buttons that save on every tap; nothing to confirm. */
 export class QuickLogModal extends Modal {
 	private day: Frontmatter = {};
+	/** Text typed but not yet added; survives redraws after a tap. */
+	private draft = "";
+	/** True while a note is being saved, so a second press cannot add it twice. */
+	private savingNote = false;
 
 	constructor(
 		app: App,
@@ -98,6 +103,9 @@ export class QuickLogModal extends Modal {
 		}
 		this.extras(marked, this.plugin.settings.triggers);
 
+		this.section("Notes");
+		this.notes(contentEl, date);
+
 		const footer = contentEl.createDiv({ cls: "hd-footer" });
 		const open = footer.createEl("button", { text: "Open note" });
 		open.disabled = !this.plugin.dayFile(this.date);
@@ -172,6 +180,50 @@ export class QuickLogModal extends Modal {
 		this.day = saved ?? this.plugin.readDay(date);
 		this.render();
 	}
+
+	/** The day's notes and a field to add one; a failed save keeps the text. */
+	private notes(parent: HTMLElement, date: string): void {
+		const list = parent.createDiv({ cls: "hd-notes" });
+		void this.plugin
+			.readDayNotes(date)
+			.then((notes) => {
+				if (date !== this.date) return;
+				if (!notes.length) list.createDiv({ cls: "hd-muted", text: "No notes yet." });
+				for (const note of notes) renderNote(list, note);
+			})
+			.catch(() => list.createDiv({ cls: "hd-muted", text: "The notes of this day could not be read." }));
+		const field = parent.createEl("textarea", {
+			cls: "hd-note-input",
+			attr: { rows: "2", placeholder: "What happened? (time and pain are added)", "aria-label": "New note" },
+		});
+		field.value = this.draft;
+		field.addEventListener("input", () => (this.draft = field.value));
+		const add = parent.createEl("button", { cls: "hd-note-add", text: "Add note" });
+		const submit = async () => {
+			const text = field.value.trim();
+			if (!text || this.savingNote) return;
+			this.savingNote = true;
+			add.disabled = true;
+			try {
+				await this.plugin.addDayNote(date, text);
+				this.draft = "";
+				this.savingNote = false;
+				if (date === this.date) this.render();
+			} catch (error) {
+				console.error("Headache diary: could not add the note", error);
+				new Notice(`Could not add the note to ${date}. Your text is kept.`);
+				this.savingNote = false;
+				add.disabled = false;
+			}
+		};
+		add.addEventListener("click", () => void submit());
+		field.addEventListener("keydown", (event) => {
+			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+				event.preventDefault();
+				void submit();
+			}
+		});
+	}
 }
 
 const TRIGGER_ICONS: [string[], string][] = [
@@ -188,4 +240,10 @@ const TRIGGER_ICONS: [string[], string][] = [
 function triggerIcon(name: string): string {
 	const key = name.trim().toLowerCase();
 	return TRIGGER_ICONS.find(([names]) => names.includes(key))?.[1] ?? "tag";
+}
+
+export function renderNote(parent: HTMLElement, note: DayNote): void {
+	const row = parent.createDiv({ cls: "hd-note" });
+	row.createSpan({ cls: "hd-note-meta", text: [note.time ?? "Earlier", note.status].filter(Boolean).join(" · ") });
+	row.createSpan({ cls: "hd-note-text", text: note.text });
 }

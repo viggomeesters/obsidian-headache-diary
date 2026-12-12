@@ -4,6 +4,8 @@ import {
 	Plugin,
 	TFile,
 	type ObsidianProtocolData,
+	getFrontMatterInfo,
+	parseYaml,
 } from "obsidian";
 import {
 	applyUriLog,
@@ -15,11 +17,16 @@ import {
 	parseUri,
 	type DiarySettings,
 	type Frontmatter,
+	dayStatus,
+	STATUS_INFO,
 } from "./diary.ts";
 import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
+import { PreventiveModal } from "./preventive-modal.ts";
 import { QuickLogModal } from "./quick-log.ts";
 import { toRecord, type Diary } from "./stats.ts";
+import { addNote, clockTime, noteLine, readNotes, type DayNote } from "./notes.ts";
+import { PREVENTIVE_FOLDER, preventiveNote, toChange, type RegimenChange } from "./preventive.ts";
 import { DiarySettingTab } from "./settings.ts";
 
 export const URI_ACTION = "headache-diary";
@@ -35,6 +42,11 @@ export default class HeadacheDiary extends Plugin {
 			ctx.addChild(new DashboardBlock(this, el, source));
 		});
 		this.addRibbonIcon("brain", "Open headache diary", () => void this.openDashboard());
+		this.addCommand({
+			id: "preventive-change",
+			name: "Record a preventive medication change",
+			callback: () => this.openPreventive(),
+		});
 		this.addCommand({
 			id: "open-dashboard",
 			name: "Open dashboard",
@@ -63,6 +75,10 @@ export default class HeadacheDiary extends Plugin {
 		this.addSettingTab(new DiarySettingTab(this.app, this));
 	}
 
+	openPreventive(): void {
+		new PreventiveModal(this.app, this).open();
+	}
+
 	/** Opens the dashboard, reusing an open one. */
 	async openDashboard(): Promise<void> {
 		const { workspace } = this.app;
@@ -78,9 +94,78 @@ export default class HeadacheDiary extends Plugin {
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (file.parent?.path !== folder || !isDateKey(file.basename)) continue;
 			const fm: Frontmatter = { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) };
-			diary.set(file.basename, toRecord(file.basename, fm, this.settings.medications));
+			diary.set(file.basename, toRecord(file.basename, fm, this.settings.medications, this.noteCount(file)));
 		}
 		return diary;
+	}
+
+	/** Notes in the day's Notes section, counted from the metadata cache without reading the file. */
+	private noteCount(file: TFile): number {
+		const cache = this.app.metadataCache.getFileCache(file);
+		const headings = cache?.headings ?? [];
+		const index = headings.findIndex((h) => h.level === 2 && h.heading.trim() === "Notes");
+		if (index === -1) return 0;
+		const start = headings[index].position.start.line;
+		const next = headings.slice(index + 1).find((h) => h.level <= 2);
+		const end = next ? next.position.start.line : Number.POSITIVE_INFINITY;
+		// Top-level items only (a negative parent), the same rule as readNotes().
+		return (cache?.listItems ?? []).filter((item) => item.parent < 0 && item.position.start.line > start && item.position.start.line < end).length;
+	}
+
+	/** The day's notes, oldest first. */
+	async readDayNotes(date: string): Promise<DayNote[]> {
+		const file = this.dayFile(date);
+		return file ? readNotes(await this.app.vault.cachedRead(file)) : [];
+	}
+
+	/** Adds a timestamped note to the day, with its status at this moment. Other text stays as it is. */
+	addDayNote(date: string, text: string): Promise<void> {
+		const run = this.writes.then(async () => {
+			const file = this.dayFile(date) ?? (await this.createDay(date));
+			const time = clockTime(new Date());
+			await this.app.vault.process(file, (content) => {
+				// The status as written in this very file, not a cache that may lag a tap just before.
+				const info = getFrontMatterInfo(content);
+				const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
+				const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
+				const status = dayStatus(fm);
+				return addNote(content, noteLine(time, status === "unknown" ? null : STATUS_INFO[status].label, text));
+			});
+		});
+		this.writes = run.catch(() => undefined);
+		return run;
+	}
+
+	private preventiveFolder(): string {
+		return normalizePath(`${this.settings.folder}/${PREVENTIVE_FOLDER}`);
+	}
+
+	/** Preventive medication changes, oldest first. */
+	loadPreventive(): RegimenChange[] {
+		const folder = this.preventiveFolder();
+		return this.app.vault
+			.getMarkdownFiles()
+			.filter((file) => file.parent?.path === folder)
+			.map((file) => toChange(file.basename, { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) }))
+			.filter((c): c is RegimenChange => c !== null)
+			.sort((a, b) => a.date.localeCompare(b.date));
+	}
+
+	/** Saves a change as its own note; one change per date, never overwriting. */
+	async addPreventiveChange(change: RegimenChange): Promise<void> {
+		const folder = this.preventiveFolder();
+		const path = normalizePath(`${folder}/${change.date}.md`);
+		if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`There is already a change on ${change.date}. Edit ${path} instead.`);
+		await this.ensureFolder();
+		if (!this.app.vault.getAbstractFileByPath(folder)) {
+			try {
+				await this.app.vault.createFolder(folder);
+			} catch (error) {
+				// Created meanwhile (sync, another device) is fine; anything else is not.
+				if (!this.app.vault.getAbstractFileByPath(folder)) throw error;
+			}
+		}
+		await this.app.vault.create(path, preventiveNote(change));
 	}
 
 	private diaryListeners = new Set<() => void>();
@@ -105,7 +190,8 @@ export default class HeadacheDiary extends Plugin {
 		const isDay = (path: string) => {
 			const folder = normalizePath(this.settings.folder);
 			const name = path.split("/").pop() ?? "";
-			return path.slice(0, path.lastIndexOf("/")) === folder && isDateKey(name.replace(/\.md$/, ""));
+			const parent = path.slice(0, path.lastIndexOf("/"));
+			return (parent === folder || parent === this.preventiveFolder()) && isDateKey(name.replace(/\.md$/, ""));
 		};
 		const notify = (path: string) => {
 			if (isDay(path)) this.notifyDiary();

@@ -12,6 +12,9 @@ import {
 	painFreeStreaks,
 	toRecord,
 	trend,
+	triggerStats,
+	episodes,
+	summarizeEpisodes,
 	weekday,
 	weekdayShares,
 	type Diary,
@@ -174,7 +177,8 @@ test("trend uses full months only and compares the last three with the three bef
 test("embed: show picks sections in order, ignores unknown names, defaults to all", async () => {
 	const { parseSections, SECTIONS } = await import("../src/dashboard-sections.ts");
 	assert.deepEqual(parseSections(""), [...SECTIONS]);
-	assert.deepEqual(parseSections("show: months, Calendar, bogus, months"), ["months", "calendar"]);
+	assert.deepEqual(parseSections("show: months, Calendar, bogus, months, today"), ["months", "calendar"]);
+	assert.deepEqual(parseSections("show: grid, patterns"), ["grid", "patterns"]);
 	assert.deepEqual(parseSections("# note\nshow:stats"), ["stats"]);
 	assert.deepEqual(parseSections("show: nothing"), [...SECTIONS]);
 });
@@ -187,4 +191,49 @@ test("trend gives no comparison across a month with nothing logged", () => {
 	assert.equal(t.last3, 1);
 	assert.equal(t.change, null); // March is empty, so Jan–Mar is no fair window
 	assert.equal(t.average, 1);
+});
+
+test("triggers: share of headache days and headache rate with and without", () => {
+	const d = diary({
+		"2026-07-01": { ...pain, triggers: ["Sleep"] },
+		"2026-07-02": { ...severe, triggers: ["sleep", "Stress"] },
+		"2026-07-03": { ...none, triggers: ["Sleep"] },
+		"2026-07-04": pain,
+		"2026-07-05": none,
+		"2026-07-06": { triggers: ["Sleep"] }, // not logged: ignored
+	});
+	const [sleep, stress] = triggerStats(d, "2026-07-01", "2026-07-31");
+	assert.deepEqual({ ...sleep }, { name: "Sleep", days: 3, headacheDays: 2, shareOfHeadache: 2 / 3, rateWith: 2 / 3, rateWithout: 1 / 2 });
+	assert.equal(stress.name, "Stress");
+	assert.equal(stress.headacheDays, 1);
+});
+
+test("episodes: consecutive headache days, broken by a gap or a pain-free day", () => {
+	const d = diary({
+		"2026-07-01": pain,
+		"2026-07-02": severe,
+		"2026-07-03": tension,
+		"2026-07-04": none,
+		"2026-07-05": pain,
+		// 07-06 not logged
+		"2026-07-07": pain,
+		"2026-07-31": pain,
+		"2026-08-01": pain,
+	});
+	const list = episodes(d, "2026-07-01", "2026-08-31");
+	assert.deepEqual(
+		list.map((e) => [e.start, e.length, e.severe]),
+		[
+			["2026-07-01", 3, true],
+			["2026-07-05", 1, false],
+			["2026-07-07", 1, false],
+			["2026-07-31", 2, false],
+		],
+	);
+	const s = summarizeEpisodes(list);
+	assert.equal(s.count, 4);
+	assert.equal(s.averageLength, 7 / 4);
+	assert.equal(s.longest?.start, "2026-07-01");
+	assert.equal(s.multiDay, 2);
+	assert.equal(summarizeEpisodes([]).averageLength, null);
 });
