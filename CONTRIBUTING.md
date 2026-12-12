@@ -33,4 +33,4 @@ The script runs the commit's own code on the maintainer's machine, without the s
 
 ## Data
 
-Never commit real health data. Tests, fixtures and screenshots use made-up records only.
+Never commit real health data. Tests, fixtures and screenshots use made-up records only. For a full synthetic diary of the last two years, run `node scripts/make-fixtures.mjs <test-vault>/headache-diary` (deterministic, with more headaches on Sundays).

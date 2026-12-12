@@ -1,4 +1,4 @@
-import { Modal, Notice, setIcon, type App } from "obsidian";
+import { Modal, Notice, type App } from "obsidian";
 import {
 	dateKey,
 	hasItem,
@@ -17,6 +17,7 @@ import {
 	type Frontmatter,
 } from "./diary.ts";
 import type HeadacheDiary from "./main.ts";
+import { choiceTile } from "./tiles.ts";
 
 /** Big buttons that save on every tap; nothing to confirm. */
 export class QuickLogModal extends Modal {
@@ -61,7 +62,7 @@ export class QuickLogModal extends Modal {
 		const current = dayStatus(this.day);
 		for (const status of STATUSES) {
 			const info = STATUS_INFO[status];
-			this.choice(pains, info.label, current === status, `hd-tone-${status}`, info.icon, () =>
+			choiceTile(pains, info.label, current === status, `hd-tone-${status}`, info.icon, () =>
 				this.save(date, (fm) => (current === status ? clearStatus(fm, date) : setStatus(fm, date, status))),
 			);
 		}
@@ -70,14 +71,14 @@ export class QuickLogModal extends Modal {
 		const meds = contentEl.createDiv({ cls: "hd-grid" });
 		const taken = readList(this.day, KEYS.medication);
 		const noneSelected = this.day[KEYS.medicationStatus] === "none";
-		const none = this.choice(meds, "None", noneSelected, "hd-tone-none", "ban", () =>
+		const none = choiceTile(meds, "None", noneSelected, "hd-tone-none", "ban", () =>
 			this.save(date, (fm) => (noneSelected ? clearNoMedication(fm, date) : setNoMedication(fm, date))),
 		);
 		// "None" never wipes medication already listed: deselect those first.
 		none.disabled = taken.length > 0;
 		for (const med of this.plugin.settings.medications) {
 			const on = hasItem(taken, med.name);
-			this.choice(meds, med.name, on, "hd-tone-none", "pill", () =>
+			choiceTile(meds, med.name, on, "hd-tone-none", "pill", () =>
 				this.save(date, (fm) => toggleMedication(fm, date, med.name, !on)),
 			);
 		}
@@ -91,7 +92,7 @@ export class QuickLogModal extends Modal {
 		const marked = readList(this.day, KEYS.triggers);
 		for (const name of this.plugin.settings.triggers) {
 			const on = hasItem(marked, name);
-			this.choice(triggers, name, on, "hd-tone-tension", triggerIcon(name), () =>
+			choiceTile(triggers, name, on, "hd-tone-tension", triggerIcon(name), () =>
 				this.save(date, (fm) => toggleTrigger(fm, date, name, !on)),
 			);
 		}
@@ -143,25 +144,6 @@ export class QuickLogModal extends Modal {
 			text,
 			attr: { "aria-label": label },
 		});
-		button.addEventListener("click", onClick);
-		return button;
-	}
-
-	/** A tile with an icon above its label, tinted in its tone; selected adds a ring. */
-	private choice(
-		parent: HTMLElement,
-		text: string,
-		selected: boolean,
-		tone: string,
-		icon: string,
-		onClick: () => void,
-	): HTMLButtonElement {
-		const button = parent.createEl("button", {
-			cls: ["hd-choice", tone, ...(selected ? ["is-selected"] : [])],
-			attr: { "aria-pressed": String(selected) },
-		});
-		setIcon(button.createSpan({ cls: "hd-choice-icon", attr: { "aria-hidden": "true" } }), icon);
-		button.createSpan({ cls: "hd-choice-label", text });
 		button.addEventListener("click", onClick);
 		return button;
 	}

@@ -51,7 +51,7 @@
 	--hd-ink: var(--color-blue);
 }
 
-.hd-modal button.hd-choice {
+.hd-grid button.hd-choice {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -68,22 +68,22 @@
 	white-space: normal;
 }
 
-.theme-light .hd-modal button.hd-choice {
+.theme-light .hd-grid button.hd-choice {
 	background-color: rgba(var(--hd-tone), 0.1);
 	border-color: rgba(var(--hd-tone), 0.22);
 }
 
-.hd-modal button.hd-choice:hover:not(:disabled) {
+.hd-grid button.hd-choice:hover:not(:disabled) {
 	background-color: rgba(var(--hd-tone), 0.13);
 }
 
-.hd-modal button.hd-choice.is-selected {
+.hd-grid button.hd-choice.is-selected {
 	background-color: rgba(var(--hd-tone), 0.2);
 	border-color: var(--hd-ink);
 	font-weight: var(--font-semibold);
 }
 
-.hd-modal button.hd-choice:disabled {
+.hd-grid button.hd-choice:disabled {
 	opacity: 0.4;
 }
 
@@ -115,4 +115,530 @@
 	justify-content: flex-end;
 	gap: var(--size-4-2);
 	margin-top: var(--size-4-6);
+}
+
+/* ---------- Dashboard ---------- */
+
+.hd-tone-unknown {
+	--hd-tone: var(--mono-rgb-100, 128, 128, 128);
+	--hd-ink: var(--text-faint);
+}
+
+.hd-dashboard {
+	container-type: inline-size;
+	max-width: 760px;
+	margin: 0 auto;
+	padding: var(--size-4-4) var(--size-4-4) var(--size-4-12);
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-4);
+	font-variant-numeric: tabular-nums;
+}
+
+.hd-dashboard.is-embedded {
+	padding: 0;
+	max-width: none;
+}
+
+.hd-dashboard .hd-grid {
+	margin-top: var(--size-4-3);
+}
+
+.hd-head,
+.hd-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	flex-wrap: wrap;
+}
+
+.hd-title {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-bold);
+}
+
+.hd-title-icon {
+	display: flex;
+	color: var(--color-orange);
+}
+
+.hd-head-actions,
+.hd-nav-group {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-1);
+}
+
+.hd-pill {
+	padding: 2px var(--size-4-2);
+	border-radius: var(--radius-l);
+	background-color: rgba(var(--color-green-rgb, 8, 185, 78), 0.14);
+	color: var(--text-normal);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+.hd-card {
+	padding: var(--size-4-4);
+	border-radius: var(--radius-l);
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+}
+
+.hd-card-title,
+.hd-section-title {
+	font-weight: var(--font-semibold);
+}
+
+.hd-section-title {
+	font-size: var(--font-ui-medium);
+}
+
+.hd-month-title {
+	font-size: var(--font-ui-large);
+}
+
+.hd-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2);
+}
+
+.hd-muted {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.hd-footnote {
+	margin-top: var(--size-4-3);
+}
+
+.hd-dashboard button.hd-link,
+.hd-dashboard button.hd-text-button {
+	background: none;
+	box-shadow: none;
+	padding: 2px var(--size-4-2);
+	height: auto;
+	color: var(--text-accent);
+	font-size: var(--font-ui-small);
+}
+
+.hd-dashboard button.hd-text-button {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+
+/* Dots: one per day. Unknown is a dashed ring, never a colour. */
+.hd-dot {
+	display: inline-block;
+	flex: none;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background-color: var(--hd-ink);
+}
+
+.hd-dot.is-unknown {
+	background-color: transparent;
+	border: 1.5px dashed var(--text-faint);
+}
+
+.hd-dot.is-future {
+	opacity: 0.25;
+	border-style: solid;
+}
+
+/* Last seven days */
+.hd-week {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: var(--size-4-1);
+	margin-top: var(--size-4-3);
+}
+
+.hd-dashboard button.hd-week-day {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	height: auto;
+	padding: var(--size-4-2) 0;
+	background: none;
+	box-shadow: none;
+}
+
+.hd-dashboard button.hd-week-day:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.hd-week-name {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+/* Month calendar */
+.hd-month-grid {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 6px;
+	margin-top: var(--size-4-3);
+}
+
+.hd-month-weekday {
+	padding-bottom: var(--size-4-1);
+	text-align: center;
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.hd-dashboard button.hd-month-day {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 58px;
+	padding: 0;
+	border-radius: var(--radius-m);
+	border: 1.5px solid transparent;
+	background-color: rgba(var(--hd-tone), 0.1);
+	box-shadow: none;
+	color: var(--text-normal);
+}
+
+.hd-dashboard button.hd-month-day.hd-tone-unknown {
+	background-color: var(--background-modifier-hover);
+}
+
+.hd-dashboard button.hd-month-day:hover:not(:disabled) {
+	background-color: rgba(var(--hd-tone), 0.2);
+}
+
+.hd-dashboard button.hd-month-day.is-today {
+	border-color: var(--color-green);
+}
+
+.hd-dashboard button.hd-month-day:disabled {
+	opacity: 0.3;
+	cursor: default;
+}
+
+.hd-month-number {
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-medium);
+}
+
+.hd-month-day.is-today .hd-month-number {
+	font-weight: var(--font-bold);
+}
+
+.hd-month-marks {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 14px;
+}
+
+.hd-month-marks .hd-dot {
+	width: 9px;
+	height: 9px;
+}
+
+.hd-pill-icon {
+	display: flex;
+	color: var(--text-muted);
+}
+
+.hd-pill-icon svg {
+	width: 11px;
+	height: 11px;
+}
+
+.hd-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1) var(--size-4-3);
+	margin-top: var(--size-4-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.hd-row .hd-legend {
+	margin-top: 0;
+}
+
+.hd-legend-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.hd-legend .hd-dot {
+	width: 9px;
+	height: 9px;
+}
+
+.hd-calendar-facts {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-4);
+	padding-top: var(--size-4-4);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.hd-fact {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+}
+
+.hd-fact-icon {
+	display: flex;
+	color: var(--text-muted);
+}
+
+.hd-fact-value {
+	font-size: 1.8em;
+	font-weight: var(--font-semibold);
+	line-height: 1.1;
+}
+
+/* Month cards */
+.hd-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+	gap: var(--size-4-2);
+}
+
+.hd-metric {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--size-4-3);
+	border-radius: var(--radius-l);
+	background-color: rgba(var(--hd-tone), 0.08);
+	border: 1px solid rgba(var(--hd-tone), 0.18);
+}
+
+.hd-metric-label {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.hd-metric-line {
+	display: flex;
+	align-items: baseline;
+	gap: var(--size-4-2);
+}
+
+.hd-metric-value {
+	font-size: 2em;
+	font-weight: var(--font-semibold);
+	line-height: 1.15;
+}
+
+.hd-delta {
+	padding: 0 6px;
+	border-radius: var(--radius-s);
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+}
+
+/* Up means more headache: amber; down: green. */
+.hd-delta.is-up {
+	background-color: rgba(var(--color-orange-rgb, 236, 117, 0), 0.16);
+	color: var(--color-orange);
+}
+
+.hd-delta.is-down {
+	background-color: rgba(var(--color-green-rgb, 8, 185, 78), 0.16);
+	color: var(--color-green);
+}
+
+.hd-delta.is-same {
+	color: var(--text-muted);
+}
+
+.hd-meter {
+	height: 4px;
+	margin: 4px 0 2px;
+	border-radius: 2px;
+	background-color: var(--background-modifier-border);
+	overflow: hidden;
+}
+
+.hd-meter-fill {
+	width: var(--hd-fill);
+	height: 100%;
+	background-color: var(--hd-ink);
+}
+
+/* Charts */
+.hd-segmented {
+	display: flex;
+	padding: 2px;
+	border-radius: var(--radius-m);
+	background-color: var(--background-modifier-hover);
+}
+
+.hd-dashboard .hd-segmented button {
+	height: auto;
+	padding: 2px var(--size-4-2);
+	background: none;
+	box-shadow: none;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.hd-dashboard .hd-segmented button.is-active {
+	background-color: var(--background-primary);
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+}
+
+.hd-chart {
+	display: block;
+	width: 100%;
+	height: auto;
+	margin-top: var(--size-4-3);
+}
+
+.hd-chart-grid {
+	stroke: var(--background-modifier-border);
+	stroke-width: 1;
+}
+
+.hd-chart-average {
+	stroke: var(--text-muted);
+	stroke-width: 1.5;
+	stroke-dasharray: 4 4;
+}
+
+.hd-chart-axis,
+.hd-chart-value {
+	fill: var(--text-muted);
+	font-size: 11px;
+}
+
+.hd-chart-value {
+	fill: var(--text-normal);
+	font-weight: 600;
+}
+
+.hd-bar {
+	fill: var(--hd-ink);
+}
+
+.hd-trend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-4-1) var(--size-4-4);
+	margin-top: var(--size-4-2);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.hd-weekdays {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: var(--size-4-3) 0 var(--size-4-2);
+}
+
+.hd-weekday-row {
+	display: grid;
+	grid-template-columns: 36px 1fr 44px;
+	align-items: center;
+	gap: var(--size-4-2);
+	font-size: var(--font-ui-small);
+}
+
+.hd-weekday-name {
+	color: var(--text-muted);
+}
+
+.hd-weekday-bar {
+	height: 10px;
+	border-radius: 5px;
+	background-color: var(--background-modifier-hover);
+	overflow: hidden;
+}
+
+.hd-weekday-fill {
+	width: var(--hd-fill);
+	height: 100%;
+	border-radius: 5px;
+	background-color: rgba(var(--color-orange-rgb, 236, 117, 0), 0.55);
+}
+
+.hd-weekday-row.is-top .hd-weekday-fill {
+	background-color: var(--color-orange);
+}
+
+.hd-weekday-row.is-top .hd-weekday-name,
+.hd-weekday-value {
+	color: var(--text-normal);
+	font-weight: var(--font-semibold);
+	text-align: right;
+}
+
+/* Year grid, one dot per day like a habit tracker */
+.hd-year-grid {
+	display: grid;
+	grid-template-columns: 32px repeat(31, 1fr);
+	gap: 4px 2px;
+	align-items: center;
+	margin-bottom: var(--size-4-3);
+}
+
+.hd-year-month,
+.hd-year-daynum {
+	color: var(--text-muted);
+	font-size: var(--font-ui-smaller);
+}
+
+.hd-year-daynum {
+	text-align: center;
+}
+
+.hd-year-slot {
+	display: flex;
+	justify-content: center;
+}
+
+.hd-year-slot .hd-dot {
+	width: 10px;
+	height: 10px;
+}
+
+.hd-year-slot .hd-dot.is-unknown {
+	border-width: 1px;
+}
+
+@container (max-width: 520px) {
+	.hd-dashboard {
+		padding: var(--size-4-2);
+	}
+
+	.hd-dashboard button.hd-month-day {
+		height: 46px;
+	}
+
+	.hd-year-grid {
+		gap: 3px 1px;
+	}
+
+	.hd-year-slot .hd-dot {
+		width: 7px;
+		height: 7px;
+	}
+
+	.hd-calendar-facts {
+		grid-template-columns: 1fr;
+	}
 }
