@@ -13,6 +13,7 @@ import {
 	uniqueNames,
 	type Medication,
 	type MedicationClass,
+	parseProperties,
 } from "./diary.ts";
 import type HeadacheDiary from "./main.ts";
 
@@ -23,6 +24,8 @@ const FOLDER_DESC =
 	"Each day is one note in this folder, named YYYY-MM-DD. Existing notes are not moved when you change it.";
 const MEDICATION_DESC =
 	"The choices in the quick log. The class is used to count medication days per month.";
+const PROPS_DESC =
+	"One key: value per line (letters, digits, - and _ in the key), added as text to every day and preventive note the plugin writes, when the note does not have it yet. For vault rules, for example type: entry. Leave empty if you do not need it.";
 const TRIGGERS_DESC = "Comma-separated, in the order shown in the quick log.";
 
 /**
@@ -80,6 +83,11 @@ export class DiarySettingTab extends PluginSettingTab {
 					},
 				],
 			},
+			{
+				type: "group",
+				heading: "Vault",
+				items: [{ name: "Properties for diary notes", desc: PROPS_DESC, render: (s) => this.propertiesRow(s) }],
+			},
 		];
 	}
 
@@ -97,6 +105,10 @@ export class DiarySettingTab extends PluginSettingTab {
 		new Setting(el).setName("Possible triggers").setHeading();
 		this.triggersRow(
 			new Setting(el).setName("Triggers").setDesc(TRIGGERS_DESC),
+		);
+		new Setting(el).setName("Vault").setHeading();
+		this.propertiesRow(
+			new Setting(el).setName("Properties for diary notes").setDesc(PROPS_DESC),
 		);
 	}
 
@@ -187,6 +199,19 @@ export class DiarySettingTab extends PluginSettingTab {
 				settings.triggers = uniqueNames(value.split(","));
 				await this.plugin.saveSettings();
 			}),
+		);
+	}
+
+	private propertiesRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addTextArea((text) =>
+			text
+				.setPlaceholder("type: entry\ncategory: headache-day")
+				.setValue(Object.entries(settings.extraProperties).map(([k, v]) => `${k}: ${v}`).join("\n"))
+				.onChange(async (value) => {
+					settings.extraProperties = parseProperties(value);
+					await this.plugin.saveSettings();
+				}),
 		);
 	}
 }

@@ -37,8 +37,9 @@ export function describeChange(c: RegimenChange): string {
 	return `${c.medication} ${c.dose || "dose changed"}`;
 }
 
-export function preventiveNote(c: RegimenChange): string {
+export function preventiveNote(c: RegimenChange, extra: Record<string, string> = {}): string {
 	const lines = [`date: ${c.date}`, `change: ${c.change}`, `medication: ${JSON.stringify(c.medication)}`];
 	if (c.dose) lines.push(`dose: ${JSON.stringify(c.dose)}`);
+	for (const [key, value] of Object.entries(extra)) lines.push(`${key}: ${JSON.stringify(value)}`);
 	return `---\n${lines.join("\n")}\n---\n`;
 }

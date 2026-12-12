@@ -141,3 +141,53 @@ test("uri: none mixed with a medication is refused; duplicate medication setting
 	const s = normalizeSettings({ medications: [{ name: "Ibuprofen" }, { name: "ibuprofen " }] });
 	assert.equal(s.medications.length, 1);
 });
+
+test("a medication with a dose matches its setting; the longest name wins", async () => {
+	const { sameMedication } = await import("../src/diary.ts");
+	const { medicationClasses } = await import("../src/overview.ts");
+	assert.ok(sameMedication("Rizatriptan 5mg", "rizatriptan"));
+	assert.ok(sameMedication("Rizatriptan (half)", "Rizatriptan"));
+	assert.ok(!sameMedication("Rizatriptanx", "Rizatriptan"));
+	assert.ok(!sameMedication("Paracetamol", ""));
+	const meds = [
+		{ name: "Rizatriptan", class: "triptan" as const },
+		{ name: "Para", class: "other" as const },
+		{ name: "Paracetamol", class: "simple-analgesic" as const },
+	];
+	assert.deepEqual(medicationClasses({ medication: ["Rizatriptan 5mg", "Paracetamol 1000mg"] }, meds), ["triptan", "simple-analgesic"]);
+	const fm: Frontmatter = { medication: ["Rizatriptan 5mg"], medication_status: "taken" };
+	toggleMedication(fm, D, "Rizatriptan", false);
+	assert.ok(!("medication" in fm));
+});
+
+test("extra properties: parsed from text, reserved keys refused, never overwriting", async () => {
+	const { parseProperties, applyExtraProperties } = await import("../src/diary.ts");
+	assert.deepEqual(parseProperties("type: entry\ncategory: headache-day\npain: severe\nbad key: x\n: nothing"), { type: "entry", category: "headache-day" });
+	assert.deepEqual(normalizeSettings({}).extraProperties, {});
+	const fm: Frontmatter = { type: "mine" };
+	applyExtraProperties(fm, { type: "entry", category: "headache-day" });
+	assert.deepEqual(fm, { type: "mine", category: "headache-day" });
+});
+
+test("a name ending in a digit takes no further digits; the best match owns an item", async () => {
+	const { sameMedication, matchMedication } = await import("../src/diary.ts");
+	assert.ok(!sameMedication("Vitamin B12", "Vitamin B1"));
+	assert.ok(sameMedication("Vitamin B1 100mg", "Vitamin B1"));
+	const meds = [
+		{ name: "Sumatriptan", class: "triptan" as const },
+		{ name: "Sumatriptan nasal", class: "triptan" as const },
+	];
+	assert.equal(matchMedication("Sumatriptan nasal 20mg", meds)?.name, "Sumatriptan nasal");
+	assert.equal(matchMedication("Sumatriptan 50mg", meds)?.name, "Sumatriptan");
+	// Adding the tablet keeps the nasal spray; removing the tablet keeps it too.
+	const fm: Frontmatter = { medication: ["Sumatriptan nasal 20mg"], medication_status: "taken" };
+	toggleMedication(fm, D, "Sumatriptan", true, meds);
+	assert.deepEqual(fm.medication, ["Sumatriptan nasal 20mg", "Sumatriptan"]);
+	toggleMedication(fm, D, "Sumatriptan", false, meds);
+	assert.deepEqual(fm.medication, ["Sumatriptan nasal 20mg"]);
+});
+
+test("extra properties skip empty values and reserved keys in any case", async () => {
+	const { parseProperties } = await import("../src/diary.ts");
+	assert.deepEqual(parseProperties("type:\nPain: severe\nDate: x\ncategory: headache-day"), { category: "headache-day" });
+});

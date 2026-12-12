@@ -15,6 +15,7 @@ import {
 	toggleMedication,
 	toggleTrigger,
 	type Frontmatter,
+	matchMedication,
 } from "./diary.ts";
 import type HeadacheDiary from "./main.ts";
 import { choiceTile } from "./tiles.ts";
@@ -81,15 +82,20 @@ export class QuickLogModal extends Modal {
 		);
 		// "None" never wipes medication already listed: deselect those first.
 		none.disabled = taken.length > 0;
-		for (const med of this.plugin.settings.medications) {
-			const on = hasItem(taken, med.name);
-			choiceTile(meds, med.name, on, "hd-tone-none", "pill", () =>
-				this.save(date, (fm) => toggleMedication(fm, date, med.name, !on)),
+		const settings = this.plugin.settings.medications;
+		for (const med of settings) {
+			const mine = taken.filter((item) => matchMedication(item, settings) === med);
+			const on = mine.length > 0;
+			// Show a dose written with the name ("Rizatriptan · 5mg"), so it is not hidden.
+			const doses = mine.map((item) => item.trim().slice(med.name.trim().length).trim()).filter(Boolean);
+			const text = doses.length ? `${med.name} · ${doses.join(", ")}` : med.name;
+			choiceTile(meds, text, on, "hd-tone-none", "pill", () =>
+				this.save(date, (fm) => toggleMedication(fm, date, med.name, !on, settings)),
 			);
 		}
 		this.extras(
-			taken,
-			this.plugin.settings.medications.map((m) => m.name),
+			taken.filter((item) => !matchMedication(item, settings)),
+			[],
 		);
 
 		this.section("Possible triggers");

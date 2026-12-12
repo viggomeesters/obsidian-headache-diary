@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Medication listed with a dose (`Rizatriptan 5mg`) matches its setting; setting *Properties for diary notes* for vault rules.
 - Notes per day: timestamped lines under *Notes* in the day note, added from the quick log and shown in the dashboard.
 - Preventive medication changes (start, dose, stop) as their own notes, shown in the dashboard header, calendar and monthly chart.
 - Dashboard view (ribbon icon, command *Open dashboard*): *Log today* in the header, a month calendar with dots and a day panel, month cards with changes against the same days of the previous month, days since the last headache, pain-free streaks, headache days per month (severe and not severe) with average and three-month trend, headache by weekday, a month-by-month grid with changes, episodes, possible triggers, and a year grid.
