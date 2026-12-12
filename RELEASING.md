@@ -39,9 +39,9 @@ Steps 1 and 2 stay the same, except that the pull request needs the `ci/local` s
 ./scripts/release-local.sh 0.1.0
 ```
 
-It clones `origin/main` into `~/.cache/obsidian-headache-diary/release/`, checks that `manifest.json` has that version and `CHANGELOG.md` a section for it, runs `scripts/check.sh`, writes `SHA256SUMS.txt`, tags and pushes the tag, creates the release with the changelog section, the commit and the checksums as notes, and reads it back with `scripts/check.sh --release`. Nothing from your working tree is published.
+It clones `origin/main` into `~/.cache/obsidian-headache-diary/release/`, checks that `manifest.json` has that version and `CHANGELOG.md` a section for it, runs `scripts/check.sh`, writes `SHA256SUMS.txt`, tags and pushes the tag, creates the release with the changelog section, the commit and the checksums as notes, and reads it back with `scripts/check.sh --release`. Nothing from your working tree is published. If publishing fails after the tag was pushed, the script removes the tag and any draft again, so you can simply run it again; once the release exists, a later problem gets a new version.
 
-Verify an asset: `shasum -a 256 -c SHA256SUMS.txt` in a folder with the downloaded files.
+Verify the assets: `shasum -a 256 -c SHA256SUMS.txt` (or `sha256sum -c`) in a folder with the downloaded files. The script does this itself after publishing.
 
 When Actions works again, release with a tag as above. A tag pushed by `release-local.sh` while Actions runs would also start the workflow, whose "Create the release" step then fails because the release exists; that failure is harmless.
 
