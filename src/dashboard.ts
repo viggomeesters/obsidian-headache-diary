@@ -238,13 +238,8 @@ export class Dashboard {
 
 		const s = monthSummary(diary, this.state.month, today);
 		const legend = card.createDiv({ cls: "hd-legend" });
-		for (const status of [
-			"none",
-			"pain",
-			"severe",
-			"tension",
-			"unknown",
-		] as const) {
+		const monthHasReported = monthDays(this.state.month).some((d) => diary.get(d)?.status === "reported");
+		for (const status of ["none", "pain", "severe", "tension", ...(monthHasReported ? (["reported"] as const) : []), "unknown"] as const) {
 			const item = legend.createSpan({ cls: "hd-legend-item" });
 			item.createSpan({
 				cls: [
@@ -946,6 +941,7 @@ export class DashboardBlock extends MarkdownRenderChild {
 // --- Formatting ---
 
 function toneOf(status: DayStatus): string {
+	if (status === "reported") return "pain";
 	return status === "unknown" ? "unknown" : status;
 }
 

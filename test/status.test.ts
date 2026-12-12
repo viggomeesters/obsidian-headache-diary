@@ -93,13 +93,13 @@ function formulaStatus(fm: Frontmatter): string {
 		return label;
 	};
 	if (pain === "none") return pick("🟢 No pain");
-	if (!valid) return pick("◌ Not logged");
+	if (!valid) return fm.headache_reported === true ? pick("🟠 Headache, level unknown") : pick("◌ Not logged");
 	if (fm.headache_type === "tension") return pick("🔵 Tension");
 	return pain === "severe" ? pick("🔴 Severe pain") : pick("🟠 Pain present");
 }
 
 test("the base formula and dayStatus agree", () => {
-	const shown = { none: "🟢 No pain", pain: "🟠 Pain present", severe: "🔴 Severe pain", tension: "🔵 Tension", unknown: "◌ Not logged" };
+	const shown = { none: "🟢 No pain", pain: "🟠 Pain present", severe: "🔴 Severe pain", tension: "🔵 Tension", reported: "🟠 Headache, level unknown", unknown: "◌ Not logged" };
 	const order = ["note.pain == \"none\"", "!(note.pain == \"mild\"", "if(note.headache_type == \"tension\"", "if(note.pain == \"severe\""];
 	const formula = statusFormula();
 	const at = order.map((part) => formula.indexOf(part));
@@ -107,6 +107,22 @@ test("the base formula and dayStatus agree", () => {
 	const cases: Frontmatter[] = [
 		{}, { pain: "" }, { pain: "Severe" }, { pain: ["severe"] }, { pain: "none" }, { pain: "none", headache_type: "tension" },
 		{ pain: "mild" }, { pain: "moderate" }, { pain: "severe" }, { pain: "severe", headache_type: "tension" }, { headache_type: "tension" },
+		{ headache_reported: true }, { headache_reported: "true" }, { pain: "none", headache_reported: true },
 	];
 	for (const fm of cases) assert.equal(formulaStatus(fm), shown[dayStatus(fm)], JSON.stringify(fm));
+});
+
+test("a reported headache without a level counts as a headache day until a level replaces it", async () => {
+	const { toRecord, monthSummary } = await import("../src/stats.ts");
+	const { DEFAULT_SETTINGS } = await import("../src/diary.ts");
+	assert.equal(dayStatus({ headache_reported: true }), "reported");
+	const d = new Map([["2026-03-14", toRecord("2026-03-14", { headache_reported: true }, DEFAULT_SETTINGS.medications)]]);
+	const s = monthSummary(d, "2026-03", "2026-03-31");
+	assert.deepEqual([s.logged, s.headache, s.severe, s.nonSevere], [1, 1, 0, 1]);
+	const fm: Frontmatter = { headache_reported: true };
+	setStatus(fm, D, "severe");
+	assert.deepEqual({ ...fm }, { date: D, pain: "severe" });
+	const both: Frontmatter = { pain: "mild", headache_reported: true };
+	clearStatus(both, D);
+	assert.equal(dayStatus(both), "unknown");
 });
