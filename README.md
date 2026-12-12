@@ -1,8 +1,10 @@
 # Headache Diary
 
-A quick, private headache and migraine diary for Obsidian. Log a day in a few taps — on your phone during an attack, or later on your desktop — and keep every record as a plain Markdown note you own.
+A quick, private headache and migraine diary for Obsidian. Log a day in a few taps and keep every record as a plain Markdown note you own. A dashboard shows your month, how it compares with the month before, and your patterns over the years.
 
-> Status: early development. The dashboard, the quick log, the logging links and the overview base work; a doctor export and an importer are next.
+![The dashboard in a dark theme: month calendar with a coloured dot per day, the selected day, month cards and the month-by-month grid](docs/images/dashboard-dark.png)
+
+> Version 0.1.0, the first release. Tested on desktop (macOS). The plugin is built to run on mobile as well, but it has not been tested on a phone yet. A doctor export is next. Screenshots use made-up data.
 
 ## What it does
 
@@ -14,7 +16,7 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 - **Honest records.** A day you did not log stays unknown. The plugin never fills in "no pain" or "no medication" for you, and it records which medication you took on a day, not doses.
 - **Overview base** with your month at a glance and the counts a doctor asks for: headache days, severe days, medication days, triptan days and pain reliever days per month.
 - **Logging links** for phone shortcuts and launchers (see below).
-- **Private.** No network access, no telemetry. Your diary never leaves your vault.
+- **Private.** No network access, no telemetry. Your diary never leaves your vault (see *Privacy and access* below).
 
 Headache Diary is a record-keeping tool. It does not diagnose and gives no medical advice.
 
@@ -93,6 +95,8 @@ Run **Headache Diary: Record a preventive medication change** (or the pill bottl
 
 ## Overview base
 
+The overview base needs Obsidian 1.9.10 or later with the core plugin Bases turned on; the dashboard and quick log work without it.
+
 Run **Headache Diary: Open overview**. The first time it creates `headache-diary.base` in the diary folder (it never overwrites one); edit it like any base. Its views:
 
 - **This month**: every day with its status (🟢 No pain, 🟠 Pain present, 🔴 Severe pain, 🔵 Tension, 🟠 Headache, level unknown, ◌ Not logged), medication and triggers, and the month's totals.
@@ -125,6 +129,23 @@ obsidian://headache-diary
 - **Properties for diary notes**: `key: value` lines added to every note the plugin writes, when missing — for vaults with rules such as `type` and `category`. Empty by default.
 
 A medication you list with a dose (`Sumatriptan 50mg`) counts as the medication in your settings (`Sumatriptan`).
+
+## Screenshots
+
+| Statistics, patterns and the year | Light theme |
+| --- | --- |
+| ![Headache days per month, headache by weekday, episodes, possible triggers and a year of dots](docs/images/statistics-dark.png) | ![The dashboard in a light theme](docs/images/dashboard-light.png) |
+
+## Privacy and access
+
+- **Network:** none. The plugin makes no requests and sends nothing anywhere.
+- **Vault access:** to find your day notes, the plugin lists the vault's Markdown files and keeps the ones directly in the diary folder named `YYYY-MM-DD.md`, plus `preventive/` inside it. It reads their properties through Obsidian's metadata cache, and reads a note's text only to show or add *Notes*.
+- **Writes:** only notes in the diary folder (day notes and preventive notes) and, when you ask for it, the overview base. It changes only its own properties and the *Notes* section, also automatically after you change a medication's class, and never deletes a note.
+- **Clipboard, shell, files outside the vault:** not used.
+
+## Release files
+
+Releases are built from a clean checkout of the tagged commit and include `SHA256SUMS.txt`. GitHub Actions is not available for this repository at the moment, so there is no GitHub build attestation yet; check the files with `shasum -a 256 -c SHA256SUMS.txt`.
 
 ## Development
 
