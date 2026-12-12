@@ -17,7 +17,9 @@ import {
 	type Frontmatter,
 } from "./diary.ts";
 import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
+import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
 import { QuickLogModal } from "./quick-log.ts";
+import { toRecord, type Diary } from "./stats.ts";
 import { DiarySettingTab } from "./settings.ts";
 
 export const URI_ACTION = "headache-diary";
@@ -28,7 +30,17 @@ export default class HeadacheDiary extends Plugin {
 	async onload(): Promise<void> {
 		this.settings = normalizeSettings(await this.loadData());
 
-		this.addRibbonIcon("brain", "Log headache", () => this.openQuickLog());
+		this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this));
+		this.registerMarkdownCodeBlockProcessor("headache-diary", (source, el, ctx) => {
+			ctx.addChild(new DashboardBlock(this, el, source));
+		});
+		this.addRibbonIcon("brain", "Open headache diary", () => void this.openDashboard());
+		this.addCommand({
+			id: "open-dashboard",
+			name: "Open dashboard",
+			callback: () => void this.openDashboard(),
+		});
+		this.watchDiary();
 		this.addCommand({
 			id: "quick-log",
 			name: "Log today",
@@ -51,8 +63,71 @@ export default class HeadacheDiary extends Plugin {
 		this.addSettingTab(new DiarySettingTab(this.app, this));
 	}
 
+	/** Opens the dashboard, reusing an open one. */
+	async openDashboard(): Promise<void> {
+		const { workspace } = this.app;
+		const leaf = workspace.getLeavesOfType(DASHBOARD_VIEW)[0] ?? workspace.getLeaf("tab");
+		await leaf.setViewState({ type: DASHBOARD_VIEW, active: true });
+		await workspace.revealLeaf(leaf);
+	}
+
+	/** Every day note in the diary folder, read from the metadata cache. */
+	loadDiary(): Diary {
+		const folder = normalizePath(this.settings.folder);
+		const diary: Diary = new Map();
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			if (file.parent?.path !== folder || !isDateKey(file.basename)) continue;
+			const fm: Frontmatter = { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) };
+			diary.set(file.basename, toRecord(file.basename, fm, this.settings.medications));
+		}
+		return diary;
+	}
+
+	private diaryListeners = new Set<() => void>();
+	private diaryTimer: number | null = null;
+
+	/** Calls `listener` (debounced) whenever a day note changes; returns an unsubscribe. */
+	onDiaryChange(listener: () => void): () => void {
+		this.diaryListeners.add(listener);
+		return () => this.diaryListeners.delete(listener);
+	}
+
+	/** Debounced, so a burst of writes redraws once. */
+	private notifyDiary(): void {
+		if (this.diaryTimer !== null) window.clearTimeout(this.diaryTimer);
+		this.diaryTimer = window.setTimeout(() => {
+			this.diaryTimer = null;
+			for (const listener of this.diaryListeners) listener();
+		}, 150);
+	}
+
+	private watchDiary(): void {
+		const isDay = (path: string) => {
+			const folder = normalizePath(this.settings.folder);
+			const name = path.split("/").pop() ?? "";
+			return path.slice(0, path.lastIndexOf("/")) === folder && isDateKey(name.replace(/\.md$/, ""));
+		};
+		const notify = (path: string) => {
+			if (isDay(path)) this.notifyDiary();
+		};
+		this.registerEvent(this.app.metadataCache.on("changed", (file) => notify(file.path)));
+		this.registerEvent(this.app.vault.on("delete", (file) => notify(file.path)));
+		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+			notify(file.path);
+			notify(oldPath);
+		}));
+	}
+
+	onunload(): void {
+		if (this.diaryTimer !== null) window.clearTimeout(this.diaryTimer);
+		this.diaryTimer = null;
+		this.diaryListeners.clear();
+	}
+
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+		// Folder or medication classes may have changed: redraw open dashboards.
+		this.notifyDiary();
 	}
 
 	openQuickLog(date = dateKey(new Date())): void {
