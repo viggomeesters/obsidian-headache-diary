@@ -34,6 +34,8 @@ export interface DiarySettings {
 	folder: string;
 	medications: Medication[];
 	triggers: string[];
+	/** Properties added to every note the plugin writes, when missing (for vault rules such as type and category). */
+	extraProperties: Record<string, string>;
 }
 
 export const DEFAULT_SETTINGS: DiarySettings = {
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: DiarySettings = {
 		{ name: "Ibuprofen", class: "simple-analgesic" },
 	],
 	triggers: ["Stress", "Sleep", "Food", "Illness", "Dehydration"],
+	extraProperties: {},
 };
 
 /** Property names in a day note. */
@@ -126,7 +129,60 @@ export function normalizeSettings(raw: unknown): DiarySettings {
 				data.triggers.filter((t): t is string => typeof t === "string"),
 			)
 		: [...DEFAULT_SETTINGS.triggers];
-	return { folder: folder || DEFAULT_SETTINGS.folder, medications, triggers };
+	return { folder: folder || DEFAULT_SETTINGS.folder, medications, triggers, extraProperties: parseProperties(data.extraProperties) };
+}
+
+/** `key: value` pairs from settings: an object or text lines. Keys are trimmed; reserved diary keys are refused. */
+export function parseProperties(raw: unknown): Record<string, string> {
+	const pairs: [string, string][] = [];
+	if (typeof raw === "string") {
+		for (const line of raw.split("\n")) {
+			const at = line.indexOf(":");
+			if (at > 0) pairs.push([line.slice(0, at), line.slice(at + 1)]);
+		}
+	} else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+		for (const [key, value] of Object.entries(raw)) if (typeof value === "string") pairs.push([key, value]);
+	}
+	const reserved = new Set<string>([...Object.values(KEYS), "medication_class", "change", "dose"]);
+	const result: Record<string, string> = {};
+	for (const [k, v] of pairs) {
+		const key = k.trim();
+		if (/^[A-Za-z_][\w-]*$/.test(key) && !reserved.has(key.toLowerCase()) && v.trim()) result[key] = v.trim();
+	}
+	return result;
+}
+
+/** Adds the extra properties that are missing; never overwrites a value. */
+export function applyExtraProperties(fm: Frontmatter, extra: Record<string, string>): void {
+	for (const [key, value] of Object.entries(extra)) if (fm[key] === undefined) fm[key] = value;
+}
+
+/**
+ * True when a listed medication is the configured one: the same name, or the
+ * name followed by a dose or note ("Rizatriptan 5mg", "Rizatriptan (half)").
+ */
+export function sameMedication(listed: string, name: string): boolean {
+	const item = listed.trim().toLowerCase();
+	const base = name.trim().toLowerCase();
+	if (!base) return false;
+	if (item === base || !item.startsWith(base)) return item === base;
+	const rest = item.slice(base.length);
+	// A digit straight after the name is a dose ("Rizatriptan5mg"), unless the name
+	// ends in a digit itself: "Vitamin B12" is not "Vitamin B1".
+	return /^[\s(]/.test(rest) || (/^\d/.test(rest) && !/\d$/.test(base));
+}
+
+/** The configured medication a listed one belongs to: the longest matching name. */
+export function matchMedication(listed: string, medications: Medication[]): Medication | undefined {
+	return [...medications]
+		.sort((a, b) => b.name.trim().length - a.name.trim().length)
+		.find((m) => sameMedication(listed, m.name));
+}
+
+/** True when `listed` belongs to the medication `name`, taking the best match among `medications`. */
+export function belongsTo(listed: string, name: string, medications: Medication[] = []): boolean {
+	const best = matchMedication(listed, medications);
+	return best ? best.name.trim().toLowerCase() === name.trim().toLowerCase() : sameMedication(listed, name);
 }
 
 export function cleanFolder(folder: string): string {
@@ -236,14 +292,9 @@ export function setNoMedication(fm: Frontmatter, date: string): void {
  * Adds or removes one medication. Adding marks the day as "taken"; removing
  * the last one makes medication unknown again, never "none".
  */
-export function toggleMedication(
-	fm: Frontmatter,
-	date: string,
-	name: string,
-	on?: boolean,
-): void {
+export function toggleMedication(fm: Frontmatter, date: string, name: string, on?: boolean, medications: Medication[] = []): void {
 	fm[KEYS.date] = date;
-	const list = toggled(readList(fm, KEYS.medication), name, on);
+	const list = toggled(readList(fm, KEYS.medication), name, on, (item, n) => belongsTo(item, n, medications));
 	if (list.length) {
 		fm[KEYS.medication] = list;
 		fm[KEYS.medicationStatus] = "taken";
@@ -265,14 +316,16 @@ export function toggleTrigger(
 	else delete fm[KEYS.triggers];
 }
 
-function toggled(list: string[], name: string, on?: boolean): string[] {
-	const present = hasItem(list, name);
+function toggled(
+	list: string[],
+	name: string,
+	on?: boolean,
+	same: (item: string, name: string) => boolean = (item, n) => item.trim().toLowerCase() === n.trim().toLowerCase(),
+): string[] {
+	const present = list.some((item) => same(item, name));
 	const want = on ?? !present;
 	if (want && !present) return [...list, name.trim()];
-	if (!want && present)
-		return list.filter(
-			(item) => item.trim().toLowerCase() !== name.trim().toLowerCase(),
-		);
+	if (!want && present) return list.filter((item) => !same(item, name));
 	return list;
 }
 
@@ -351,11 +404,11 @@ const URI_PAIN = new Map<string, { status: Status; pain?: Pain }>([
 	["tension", { status: "tension" }],
 ]);
 
-export function applyUriLog(fm: Frontmatter, log: UriLog): void {
+export function applyUriLog(fm: Frontmatter, log: UriLog, medications: Medication[] = []): void {
 	if (log.choice?.pain) setPain(fm, log.date, log.choice.pain);
 	else if (log.choice) setStatus(fm, log.date, log.choice.status);
 	if (log.noMedication) setNoMedication(fm, log.date);
-	for (const name of log.medication) toggleMedication(fm, log.date, name, true);
+	for (const name of log.medication) toggleMedication(fm, log.date, name, true, medications);
 	for (const name of log.triggers) toggleTrigger(fm, log.date, name, true);
 }
 

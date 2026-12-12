@@ -8,6 +8,7 @@ import {
 	type Frontmatter,
 	type Medication,
 	type MedicationClass,
+	matchMedication,
 } from "./diary.ts";
 
 export const MEDICATION_CLASS_KEY = "medication_class";
@@ -24,8 +25,8 @@ export function medicationClasses(
 ): MedicationClass[] {
 	const found = new Set<MedicationClass>();
 	for (const name of readList(fm, KEYS.medication)) {
-		const key = name.trim().toLowerCase();
-		const med = medications.find((m) => m.name.trim().toLowerCase() === key);
+		// The longest matching name wins, so "Para" never takes "Paracetamol 1000mg".
+		const med = matchMedication(name, medications);
 		found.add(med ? med.class : "other");
 	}
 	return (["triptan", "simple-analgesic", "other"] as const).filter((c) =>

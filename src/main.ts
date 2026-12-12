@@ -19,6 +19,7 @@ import {
 	type Frontmatter,
 	dayStatus,
 	STATUS_INFO,
+	applyExtraProperties,
 } from "./diary.ts";
 import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
@@ -165,7 +166,7 @@ export default class HeadacheDiary extends Plugin {
 				if (!this.app.vault.getAbstractFileByPath(folder)) throw error;
 			}
 		}
-		await this.app.vault.create(path, preventiveNote(change));
+		await this.app.vault.create(path, preventiveNote(change, this.settings.extraProperties));
 	}
 
 	private diaryListeners = new Set<() => void>();
@@ -253,6 +254,7 @@ export default class HeadacheDiary extends Plugin {
 		await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
 			change(fm);
 			syncMedicationClasses(fm, this.settings.medications);
+			applyExtraProperties(fm, this.settings.extraProperties);
 			result = { ...fm };
 		});
 		return result;

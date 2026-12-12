@@ -119,6 +119,9 @@ obsidian://headache-diary
 - **Folder** for the day notes (default `headache-diary`).
 - **Medication**: the choices in the quick log, each with a class (triptan, simple pain reliever, other) for the monthly medication count.
 - **Possible triggers**: comma-separated.
+- **Properties for diary notes**: `key: value` lines added to every note the plugin writes, when missing — for vaults with rules such as `type` and `category`. Empty by default.
+
+A medication you list with a dose (`Sumatriptan 50mg`) counts as the medication in your settings (`Sumatriptan`).
 
 ## Development
 
