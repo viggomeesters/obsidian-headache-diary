@@ -100,12 +100,25 @@ export class Dashboard {
 	/** The day the dashboard was drawn for; a new day redraws it. */
 	private shownDay = "";
 	private clock: number | null = null;
+	/** Redraws when the width changes enough to rescale the chart. */
+	private resize: ResizeObserver | null = null;
+	private drawnWidth = 0;
+	private resizeFrame: number | null = null;
 
 	start(): void {
 		this.unsubscribe = this.plugin.onDiaryChange(() => this.render());
 		this.clock = window.setInterval(() => {
 			if (dateKey(new Date()) !== this.shownDay) this.render();
 		}, 60_000);
+		this.resize = new ResizeObserver(() => {
+			if (this.resizeFrame !== null) return;
+			this.resizeFrame = this.root.win.requestAnimationFrame(() => {
+				this.resizeFrame = null;
+				const width = this.root.clientWidth;
+				if (width > 0 && Math.abs(width - this.drawnWidth) >= 40) this.render();
+			});
+		});
+		this.resize.observe(this.root);
 		this.render();
 	}
 
@@ -114,6 +127,10 @@ export class Dashboard {
 		this.unsubscribe = null;
 		if (this.clock !== null) window.clearInterval(this.clock);
 		this.clock = null;
+		this.resize?.disconnect();
+		this.resize = null;
+		if (this.resizeFrame !== null) this.root.win.cancelAnimationFrame(this.resizeFrame);
+		this.resizeFrame = null;
 	}
 
 	render(): void {
@@ -124,6 +141,7 @@ export class Dashboard {
 		this.shownDay = today;
 		const { root } = this;
 		const scroll = root.scrollTop;
+		const focused = focusKey(root);
 		root.empty();
 		root.addClass("hd-dashboard");
 		root.toggleClass("is-embedded", this.embedded);
@@ -138,6 +156,8 @@ export class Dashboard {
 			if (section === "year") this.year(root, diary, today);
 		}
 		root.scrollTop = scroll;
+		this.drawnWidth = root.clientWidth;
+		if (focused) restoreFocus(root, focused);
 	}
 
 	// --- Header ---
@@ -415,7 +435,11 @@ export class Dashboard {
 		series: MonthSummary[],
 		average: number | null,
 	): void {
-		const width = 640;
+		// Draw at the card's own width (300 to 640), so text keeps its size in narrow panels.
+		const style = getComputedStyle(card);
+		const shown =
+			card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+		const width = shown > 0 ? Math.round(Math.min(640, Math.max(300, shown))) : 640;
 		const height = 180;
 		const pad = { top: 12, bottom: 26, left: 26, right: 8 };
 		const max = Math.max(
@@ -474,14 +498,16 @@ export class Dashboard {
 				rx: 3,
 				class: "hd-bar hd-tone-pain",
 			});
-			if (m.headache)
+			if (m.headache && step >= 18)
 				svgEl(svg, "text", {
 					x: x + barWidth / 2,
 					y: nonSevereTop - 4,
 					class: "hd-chart-value",
 					"text-anchor": "middle",
 				}).textContent = String(m.headache);
-			const showLabel = series.length <= 12 || i % 2 === series.length % 2;
+			// Every month label where it fits, else every second or third, ending on the latest.
+			const every = step >= 26 ? 1 : step >= 14 ? 2 : 3;
+			const showLabel = (series.length - 1 - i) % every === 0;
 			if (showLabel)
 				svgEl(svg, "text", {
 					x: x + barWidth / 2,
@@ -1008,6 +1034,46 @@ function pct(value: number): string {
 function signed(value: number, digits: number): string {
 	const text = Math.abs(value).toFixed(digits);
 	return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text;
+}
+
+/** A focusable element: every HTML and SVG element can take focus. */
+type Focusable = Element & HTMLOrSVGElement;
+
+/** Where the focused control is: its tag, label and which of the controls with that label it is. */
+interface FocusKey {
+	tag: string;
+	label: string;
+	index: number;
+}
+
+/** The focused control inside `root`, to find it again after a redraw. */
+function focusKey(root: HTMLElement): FocusKey | null {
+	const el = root.ownerDocument.activeElement;
+	if (!el || el === root || !root.contains(el)) return null;
+	const label = controlLabel(el);
+	const index = sameControls(root, el.tagName, label).indexOf(el);
+	return { tag: el.tagName, label, index: Math.max(0, index) };
+}
+
+function controlLabel(el: Element): string {
+	return el.getAttribute("aria-label") ?? el.textContent?.trim() ?? "";
+}
+
+function sameControls(root: HTMLElement, tag: string, label: string): Element[] {
+	return Array.from(root.getElementsByTagName(tag)).filter(
+		(el) => controlLabel(el) === label,
+	);
+}
+
+function restoreFocus(root: HTMLElement, key: FocusKey): void {
+	const all = sameControls(root, key.tag, key.label);
+	let match = (all[key.index] ?? all[0]) as Focusable | undefined;
+	// An arrow at the end of its range is disabled now: stay in its group.
+	if (match?.matches(":disabled")) {
+		const group = match.parentElement;
+		match = group?.querySelector("button:not(:disabled)") ?? undefined;
+	}
+	match?.focus({ preventScroll: true });
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
