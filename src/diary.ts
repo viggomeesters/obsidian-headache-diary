@@ -37,7 +37,7 @@ export interface DiarySettings {
 }
 
 export const DEFAULT_SETTINGS: DiarySettings = {
-	folder: "Headache Diary",
+	folder: "headache-diary",
 	medications: [
 		{ name: "Sumatriptan", class: "triptan" },
 		{ name: "Paracetamol", class: "simple-analgesic" },

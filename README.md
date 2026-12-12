@@ -7,7 +7,7 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 ## What it does
 
 - **Quick log.** Four large pain buttons (no pain, mild, moderate, severe), then your medication and possible triggers. Every tap saves; there is nothing to confirm. Tap a selected choice again to undo it.
-- **One note per day.** `Headache Diary/2026-03-14.md`, with the record in its properties. Use them in Bases, search or any other plugin, and they stay readable if you remove this plugin.
+- **One note per day.** `headache-diary/2026-03-14.md`, with the record in its properties. Use them in Bases, search or any other plugin, and they stay readable if you remove this plugin.
 - **Honest records.** A day you did not log stays unknown. The plugin never fills in "no pain" or "no medication" for you, and it records which medication you took on a day, not doses.
 - **Logging links** for phone shortcuts and launchers (see below).
 - **Private.** No network access, no telemetry. Your diary never leaves your vault.
@@ -45,7 +45,7 @@ obsidian://headache-diary
 
 ## Settings
 
-- **Folder** for the day notes (default `Headache Diary`).
+- **Folder** for the day notes (default `headache-diary`).
 - **Medication**: the choices in the quick log, each with a class (triptan, simple pain reliever, other) for the monthly medication count.
 - **Possible triggers**: comma-separated.
 

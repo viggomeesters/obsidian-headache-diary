@@ -31,7 +31,7 @@ test("dates", () => {
 });
 
 test("day path stays inside the folder", () => {
-	assert.equal(dayPath("Headache Diary", D), "Headache Diary/2026-03-14.md");
+	assert.equal(dayPath("headache-diary", D), "headache-diary/2026-03-14.md");
 	assert.equal(dayPath(" Health / ../Diary/ ", D), "Health/Diary/2026-03-14.md");
 	assert.equal(dayPath("", D), "2026-03-14.md");
 });
@@ -108,14 +108,14 @@ test("uri: logging twice does not duplicate", () => {
 
 test("settings are repaired, not trusted", () => {
 	const defaults = normalizeSettings(undefined);
-	assert.equal(defaults.folder, "Headache Diary");
+	assert.equal(defaults.folder, "headache-diary");
 	assert.ok(defaults.medications.length > 0);
 	const repaired = normalizeSettings({
 		folder: "../",
 		medications: [{ name: " Rizatriptan ", class: "triptan" }, { name: "" }, { name: "X", class: "bogus" }, "junk"],
 		triggers: ["Sleep", "sleep", " ", 3],
 	});
-	assert.equal(repaired.folder, "Headache Diary");
+	assert.equal(repaired.folder, "headache-diary");
 	assert.deepEqual(repaired.medications, [
 		{ name: "Rizatriptan", class: "triptan" },
 		{ name: "X", class: "other" },
