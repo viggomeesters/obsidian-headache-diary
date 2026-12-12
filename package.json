@@ -18,7 +18,8 @@
 		"eslint-plugin-obsidianmd": "^0.6.0",
 		"obsidian": "^1.14.4",
 		"typescript": "^5.7.2",
-		"typescript-eslint": "^8.75.0"
+		"typescript-eslint": "^8.75.0",
+		"yaml": "^2.9.1"
 	},
 	"engines": {
 		"node": ">=22.18.0"
