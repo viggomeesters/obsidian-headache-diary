@@ -1,7 +1,9 @@
-/* Headache Diary. All classes start with hd-; colours come from the theme. */
+/* Headache Diary. All classes start with hd-; colours come from the theme.
+ * Tones follow the diary's colours: green no pain, orange pain present,
+ * red severe, blue tension. Medication tiles use green, triggers blue. */
 
 .hd-modal {
-	max-width: 460px;
+	max-width: 480px;
 }
 
 .hd-nav {
@@ -19,49 +21,87 @@
 
 .hd-section {
 	margin: var(--size-4-4) 0 var(--size-4-2);
+	font-size: var(--font-ui-small);
 	font-weight: var(--font-semibold);
 }
 
 .hd-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	grid-template-columns: repeat(4, 1fr);
 	gap: var(--size-4-2);
 }
 
-.hd-grid.hd-pain {
-	grid-template-columns: repeat(4, 1fr);
+.hd-tone-none {
+	--hd-tone: var(--color-green-rgb, 8, 185, 78);
+	--hd-ink: var(--color-green);
 }
 
-.hd-choice {
-	min-height: 48px;
+.hd-tone-pain {
+	--hd-tone: var(--color-orange-rgb, 236, 117, 0);
+	--hd-ink: var(--color-orange);
+}
+
+.hd-tone-severe {
+	--hd-tone: var(--color-red-rgb, 233, 49, 71);
+	--hd-ink: var(--color-red);
+}
+
+.hd-tone-tension {
+	--hd-tone: var(--color-blue-rgb, 8, 109, 221);
+	--hd-ink: var(--color-blue);
+}
+
+.hd-modal button.hd-choice {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--size-4-2);
+	height: auto;
+	min-height: 64px;
+	padding: var(--size-4-2) var(--size-4-1);
+	border-radius: var(--radius-m);
+	border: 1.5px solid rgba(var(--hd-tone), 0.14);
+	background-color: rgba(var(--hd-tone), 0.07);
+	box-shadow: none;
+	color: var(--text-normal);
 	white-space: normal;
 }
 
-.hd-pain .hd-choice {
-	min-height: 64px;
+.theme-light .hd-modal button.hd-choice {
+	background-color: rgba(var(--hd-tone), 0.1);
+	border-color: rgba(var(--hd-tone), 0.22);
+}
+
+.hd-modal button.hd-choice:hover:not(:disabled) {
+	background-color: rgba(var(--hd-tone), 0.13);
+}
+
+.hd-modal button.hd-choice.is-selected {
+	background-color: rgba(var(--hd-tone), 0.2);
+	border-color: var(--hd-ink);
 	font-weight: var(--font-semibold);
 }
 
-.hd-choice.is-selected {
-	background-color: var(--interactive-accent);
-	color: var(--text-on-accent);
+.hd-modal button.hd-choice:disabled {
+	opacity: 0.4;
 }
 
-.hd-pain .hd-pain-none.is-selected {
-	background-color: var(--color-green);
+.hd-choice-icon {
+	display: flex;
+	color: var(--hd-ink);
 }
 
-.hd-pain .hd-pain-mild.is-selected {
-	background-color: var(--color-yellow);
-	color: var(--text-on-accent-inverted, #1e1e1e);
+.hd-choice-icon svg {
+	width: 20px;
+	height: 20px;
 }
 
-.hd-pain .hd-pain-moderate.is-selected {
-	background-color: var(--color-orange);
-}
-
-.hd-pain .hd-pain-severe.is-selected {
-	background-color: var(--color-red);
+.hd-choice-label {
+	font-size: var(--font-ui-smaller);
+	line-height: 1.2;
+	text-align: center;
+	overflow-wrap: anywhere;
 }
 
 .hd-extra {

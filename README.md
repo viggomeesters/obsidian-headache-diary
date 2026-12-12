@@ -6,7 +6,7 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 
 ## What it does
 
-- **Quick log.** Four large pain buttons (no pain, mild, moderate, severe), then your medication and possible triggers. Every tap saves; there is nothing to confirm. Tap a selected choice again to undo it.
+- **Quick log.** Four large choices in one colour scheme — 🟢 no pain, 🟠 pain present, 🔴 severe pain, 🔵 tension headache — then your medication and possible triggers. Every tap saves; there is nothing to confirm. Tap a selected choice again to undo it.
 - **One note per day.** `headache-diary/2026-03-14.md`, with the record in its properties. Use them in Bases, search or any other plugin, and they stay readable if you remove this plugin.
 - **Honest records.** A day you did not log stays unknown. The plugin never fills in "no pain" or "no medication" for you, and it records which medication you took on a day, not doses.
 - **Overview base** with your month at a glance and the counts a doctor asks for: headache days, severe days, medication days, triptan days and pain reliever days per month.
@@ -32,11 +32,22 @@ triggers: [Sleep]
 ---
 ```
 
+## Pain scale
+
+| Choice | Stored as |
+| --- | --- |
+| 🟢 No pain | `pain: none` |
+| 🟠 Pain present | `pain: moderate` (a `mild` you typed yourself is kept) |
+| 🔴 Severe pain | `pain: severe` |
+| 🔵 Tension | `pain: moderate` and `headache_type: tension` |
+
+Choosing another option removes a tension marker; any other `headache_type` you set yourself stays. Tap a selected choice again to return the day to unknown.
+
 ## Overview
 
 Run **Headache Diary: Open overview**. The first time it creates `headache-diary.base` in the diary folder (it never overwrites one); edit it like any base. Its views:
 
-- **This month**: every logged day with pain, medication and triggers, and the month's totals.
+- **This month**: every day with its status (🟢 No pain, 🟠 Pain present, 🔴 Severe pain, 🔵 Tension, ◌ Not logged), medication and triggers, and the month's totals.
 - **Per month**: one group per month with the number of logged days, headache days, severe days, medication days, triptan days and pain reliever days.
 - **Headache days** and **Medication days**: just those days.
 
@@ -50,12 +61,13 @@ Open these links from an iOS Shortcut, an Android launcher, Raycast or Alfred to
 
 ```text
 obsidian://headache-diary?pain=severe
+obsidian://headache-diary?pain=tension
 obsidian://headache-diary?pain=moderate&medication=Sumatriptan,Paracetamol&trigger=Sleep
 obsidian://headache-diary?medication=none&date=2026-03-13
 obsidian://headache-diary
 ```
 
-`pain` is `none`, `mild`, `moderate` or `severe`. `medication` and `trigger` take comma-separated names; `medication=none` (on its own) records that you took nothing. `date` (YYYY-MM-DD, today by default) cannot be in the future. A link without anything to log opens the quick log. Adding the same medication twice records it once.
+`pain` is `none`, `pain` (pain present), `severe` or `tension`; `mild` and `moderate` also work and are kept as written. `medication` and `trigger` take comma-separated names; `medication=none` (on its own) records that you took nothing. `date` (YYYY-MM-DD, today by default) cannot be in the future. A link without anything to log opens the quick log. Adding the same medication twice records it once.
 
 ## Settings
 

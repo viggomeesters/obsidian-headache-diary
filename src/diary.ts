@@ -54,7 +54,51 @@ export const KEYS = {
 	medicationStatus: "medication_status",
 	medication: "medication",
 	triggers: "triggers",
+	headacheType: "headache_type",
 } as const;
+
+/**
+ * The four quick choices, with the colours used across the diary:
+ * green no pain, orange pain present, red severe, blue tension headache.
+ * "Pain present" and "Tension" store pain: moderate; tension also stores
+ * headache_type: tension. A hand-entered "mild" still reads as pain present.
+ */
+export const STATUSES = ["none", "pain", "severe", "tension"] as const;
+export type Status = (typeof STATUSES)[number];
+export type DayStatus = Status | "unknown";
+
+export const STATUS_INFO: Record<DayStatus, { label: string; emoji: string; icon: string }> = {
+	none: { label: "No pain", emoji: "🟢", icon: "circle" },
+	pain: { label: "Pain present", emoji: "🟠", icon: "circle-dot" },
+	severe: { label: "Severe pain", emoji: "🔴", icon: "diamond" },
+	tension: { label: "Tension", emoji: "🔵", icon: "activity" },
+	unknown: { label: "Not logged", emoji: "◌", icon: "circle-dashed" },
+};
+
+export function dayStatus(fm: Frontmatter): DayStatus {
+	const pain = fm[KEYS.pain];
+	if (!isPain(pain)) return "unknown";
+	if (pain === "none") return "none";
+	if (fm[KEYS.headacheType] === "tension") return "tension";
+	return pain === "severe" ? "severe" : "pain";
+}
+
+/** Applies a quick choice. A choice other than tension clears a tension marker. */
+export function setStatus(fm: Frontmatter, date: string, status: Status): void {
+	if (status === "tension") {
+		setPain(fm, date, "moderate");
+		fm[KEYS.headacheType] = "tension";
+		return;
+	}
+	const keepMild = status === "pain" && fm[KEYS.pain] === "mild";
+	setPain(fm, date, status === "none" ? "none" : status === "severe" ? "severe" : keepMild ? "mild" : "moderate");
+}
+
+/** Back to unknown: pain and a tension marker go; other headache types stay. */
+export function clearStatus(fm: Frontmatter, date: string): void {
+	clearPain(fm, date);
+	if (fm[KEYS.headacheType] === "tension") delete fm[KEYS.headacheType];
+}
 
 export type Frontmatter = Record<string, unknown>;
 
@@ -165,6 +209,7 @@ export function setPain(fm: Frontmatter, date: string, pain: Pain): void {
 	fm[KEYS.date] = date;
 	fm[KEYS.pain] = pain;
 	delete fm[KEYS.painEstimated];
+	if (fm[KEYS.headacheType] === "tension") delete fm[KEYS.headacheType];
 }
 
 /** Back to unknown pain. */
@@ -234,7 +279,8 @@ function toggled(list: string[], name: string, on?: boolean): string[] {
 /** What a URI asks for, after validation. */
 export interface UriLog {
 	date: string;
-	pain?: Pain;
+	/** The quick choice, and the exact pain when the link named mild or moderate. */
+	choice?: { status: Status; pain?: Pain };
 	noMedication: boolean;
 	medication: string[];
 	triggers: string[];
@@ -264,10 +310,11 @@ export function parseUri(
 		return { kind: "error", message: "A day in the future cannot be logged." };
 
 	const painRaw = (params.pain ?? "").trim().toLowerCase();
-	if (painRaw && !isPain(painRaw)) {
+	const choice = painRaw ? URI_PAIN.get(painRaw) : undefined;
+	if (painRaw && !choice) {
 		return {
 			kind: "error",
-			message: `Unknown pain "${painRaw}". Use none, mild, moderate or severe.`,
+			message: `Unknown pain "${painRaw}". Use none, pain, severe or tension (or mild, moderate).`,
 		};
 	}
 	const medication = splitNames(params.medication);
@@ -279,13 +326,13 @@ export function parseUri(
 	const triggers = splitNames(params.trigger ?? params.triggers);
 	const log: UriLog = {
 		date,
-		pain: painRaw ? (painRaw as Pain) : undefined,
+		choice,
 		noMedication,
 		medication: noMedication ? [] : medication,
 		triggers,
 	};
 	if (
-		!log.pain &&
+		!log.choice &&
 		!log.noMedication &&
 		!log.medication.length &&
 		!log.triggers.length
@@ -294,8 +341,19 @@ export function parseUri(
 	return { kind: "log", log };
 }
 
+const URI_PAIN = new Map<string, { status: Status; pain?: Pain }>([
+	["none", { status: "none" }],
+	["pain", { status: "pain" }],
+	["present", { status: "pain" }],
+	["mild", { status: "pain", pain: "mild" }],
+	["moderate", { status: "pain", pain: "moderate" }],
+	["severe", { status: "severe" }],
+	["tension", { status: "tension" }],
+]);
+
 export function applyUriLog(fm: Frontmatter, log: UriLog): void {
-	if (log.pain) setPain(fm, log.date, log.pain);
+	if (log.choice?.pain) setPain(fm, log.date, log.choice.pain);
+	else if (log.choice) setStatus(fm, log.date, log.choice.status);
 	if (log.noMedication) setNoMedication(fm, log.date);
 	for (const name of log.medication) toggleMedication(fm, log.date, name, true);
 	for (const name of log.triggers) toggleTrigger(fm, log.date, name, true);
@@ -304,10 +362,8 @@ export function applyUriLog(fm: Frontmatter, log: UriLog): void {
 /** A short confirmation such as "Severe pain, Sumatriptan, Sleep". */
 export function describeUriLog(log: UriLog): string {
 	const parts: string[] = [];
-	if (log.pain)
-		parts.push(
-			log.pain === "none" ? "No pain" : `${PAIN_LABELS[log.pain]} pain`,
-		);
+	if (log.choice?.pain) parts.push(`${PAIN_LABELS[log.choice.pain]} pain`);
+	else if (log.choice) parts.push(STATUS_INFO[log.choice.status].label);
 	if (log.noMedication) parts.push("No medication");
 	parts.push(...log.medication, ...log.triggers);
 	return parts.join(", ");
