@@ -1,16 +1,16 @@
-import { Modal, Notice, type App } from "obsidian";
+import { Modal, Notice, setIcon, type App } from "obsidian";
 import {
 	dateKey,
 	hasItem,
-	isPain,
 	KEYS,
-	PAIN_LABELS,
-	PAINS,
 	readList,
 	setNoMedication,
 	clearNoMedication,
-	clearPain,
-	setPain,
+	clearStatus,
+	dayStatus,
+	setStatus,
+	STATUS_INFO,
+	STATUSES,
 	shiftDate,
 	toggleMedication,
 	toggleTrigger,
@@ -57,33 +57,27 @@ export class QuickLogModal extends Modal {
 
 		const date = this.date;
 		this.section("Pain");
-		const pains = contentEl.createDiv({ cls: "hd-grid hd-pain" });
-		const current = isPain(this.day[KEYS.pain])
-			? this.day[KEYS.pain]
-			: undefined;
-		for (const pain of PAINS) {
-			const button = this.choice(
-				pains,
-				PAIN_LABELS[pain],
-				current === pain,
-				() =>
-				this.save(date, (fm) => (current === pain ? clearPain(fm, date) : setPain(fm, date, pain))),
+		const pains = contentEl.createDiv({ cls: "hd-grid" });
+		const current = dayStatus(this.day);
+		for (const status of STATUSES) {
+			const info = STATUS_INFO[status];
+			this.choice(pains, info.label, current === status, `hd-tone-${status}`, info.icon, () =>
+				this.save(date, (fm) => (current === status ? clearStatus(fm, date) : setStatus(fm, date, status))),
 			);
-			button.addClass(`hd-pain-${pain}`);
 		}
 
 		this.section("Medication");
 		const meds = contentEl.createDiv({ cls: "hd-grid" });
 		const taken = readList(this.day, KEYS.medication);
 		const noneSelected = this.day[KEYS.medicationStatus] === "none";
-		const none = this.choice(meds, "None", noneSelected, () =>
+		const none = this.choice(meds, "None", noneSelected, "hd-tone-none", "ban", () =>
 			this.save(date, (fm) => (noneSelected ? clearNoMedication(fm, date) : setNoMedication(fm, date))),
 		);
 		// "None" never wipes medication already listed: deselect those first.
 		none.disabled = taken.length > 0;
 		for (const med of this.plugin.settings.medications) {
 			const on = hasItem(taken, med.name);
-			this.choice(meds, med.name, on, () =>
+			this.choice(meds, med.name, on, "hd-tone-none", "pill", () =>
 				this.save(date, (fm) => toggleMedication(fm, date, med.name, !on)),
 			);
 		}
@@ -97,7 +91,7 @@ export class QuickLogModal extends Modal {
 		const marked = readList(this.day, KEYS.triggers);
 		for (const name of this.plugin.settings.triggers) {
 			const on = hasItem(marked, name);
-			this.choice(triggers, name, on, () =>
+			this.choice(triggers, name, on, "hd-tone-tension", triggerIcon(name), () =>
 				this.save(date, (fm) => toggleTrigger(fm, date, name, !on)),
 			);
 		}
@@ -153,17 +147,21 @@ export class QuickLogModal extends Modal {
 		return button;
 	}
 
+	/** A tile with an icon above its label, tinted in its tone; selected adds a ring. */
 	private choice(
 		parent: HTMLElement,
 		text: string,
 		selected: boolean,
+		tone: string,
+		icon: string,
 		onClick: () => void,
 	): HTMLButtonElement {
 		const button = parent.createEl("button", {
-			cls: selected ? "hd-choice is-selected" : "hd-choice",
-			text,
+			cls: ["hd-choice", tone, ...(selected ? ["is-selected"] : [])],
 			attr: { "aria-pressed": String(selected) },
 		});
+		setIcon(button.createSpan({ cls: "hd-choice-icon", attr: { "aria-hidden": "true" } }), icon);
+		button.createSpan({ cls: "hd-choice-label", text });
 		button.addEventListener("click", onClick);
 		return button;
 	}
@@ -192,4 +190,20 @@ export class QuickLogModal extends Modal {
 		this.day = saved ?? this.plugin.readDay(date);
 		this.render();
 	}
+}
+
+const TRIGGER_ICONS: [string[], string][] = [
+	[["stress"], "zap"],
+	[["sleep", "slaap"], "moon"],
+	[["food", "eten", "voedsel"], "utensils"],
+	[["illness", "ziekte", "griep"], "thermometer"],
+	[["dehydration", "uitdroging"], "droplet"],
+	[["weather", "weer"], "cloud"],
+	[["alcohol"], "wine"],
+	[["screen", "scherm"], "monitor"],
+];
+
+function triggerIcon(name: string): string {
+	const key = name.trim().toLowerCase();
+	return TRIGGER_ICONS.find(([names]) => names.includes(key))?.[1] ?? "tag";
 }

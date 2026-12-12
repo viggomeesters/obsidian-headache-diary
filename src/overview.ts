@@ -1,6 +1,8 @@
 // The overview base and the property it counts on, free of Obsidian.
 import {
 	cleanFolder,
+	STATUS_INFO,
+	type DayStatus,
 	KEYS,
 	readList,
 	type Frontmatter,
@@ -43,6 +45,21 @@ export function syncMedicationClasses(
 	return JSON.stringify(classes) !== before;
 }
 
+/**
+ * The day's status as its colour and label (🟢 No pain, 🟠 Pain present,
+ * 🔴 Severe pain, 🔵 Tension, ◌ Not logged), the same rule as dayStatus().
+ */
+export function statusFormula(): string {
+	const show = (s: DayStatus) => JSON.stringify(`${STATUS_INFO[s].emoji} ${STATUS_INFO[s].label}`);
+	const painIs = (...values: string[]) => values.map((v) => `note.pain == "${v}"`).join(" || ");
+	return [
+		`if(note.pain == "none", ${show("none")}, `,
+		`if(!(${painIs("mild", "moderate", "severe")}), ${show("unknown")}, `,
+		`if(note.headache_type == "tension", ${show("tension")}, `,
+		`if(note.pain == "severe", ${show("severe")}, ${show("pain")}))))`,
+	].join("");
+}
+
 export function basePath(folder: string): string {
 	const clean = cleanFolder(folder);
 	return clean ? `${clean}/${BASE_NAME}` : BASE_NAME;
@@ -70,7 +87,7 @@ export function overviewBase(folder: string): string {
 		"formula.analgesic",
 	];
 	const sumBlock = sums.map((key) => `      ${key}: Sum`).join("\n");
-	const dayColumns = ["formula.day", "pain", "medication", "triggers"];
+	const dayColumns = ["formula.day", "formula.status", "medication", "triggers"];
 	const list = (keys: string[]) =>
 		keys.map((key) => `      - ${key}`).join("\n");
 	const pain = (...values: string[]) =>
@@ -86,8 +103,9 @@ filters:
     - 'note.date'
 formulas:
   day: 'date(note.date)'
+  status: '${statusFormula()}'
   month: 'date(note.date).format("YYYY-MM")'
-  logged: 'if(note.pain, 1, 0)'
+  logged: 'if(${pain("none", "mild", "moderate", "severe")}, 1, 0)'
   headache: 'if(${pain("mild", "moderate", "severe")}, 1, 0)'
   severe: 'if(${pain("severe")}, 1, 0)'
   medication: 'if(note.medication_status == "taken", 1, 0)'
@@ -96,6 +114,8 @@ formulas:
 properties:
   formula.day:
     displayName: Day
+  formula.status:
+    displayName: Status
   formula.month:
     displayName: Month
   formula.logged:
@@ -131,7 +151,7 @@ ${sumBlock}
       property: formula.month
       direction: DESC
     order:
-${list(["formula.day", "pain", ...sums])}
+${list(["formula.day", "formula.status", ...sums])}
     sort:
       - property: formula.day
         direction: ASC
@@ -143,7 +163,7 @@ ${sumBlock}
       and:
         - 'formula.headache == 1'
     order:
-${list([...dayColumns, `note.${MEDICATION_CLASS_KEY}`])}
+${list(["formula.day", "formula.status", "pain", "medication", "triggers", `note.${MEDICATION_CLASS_KEY}`])}
     sort:
       - property: formula.day
         direction: DESC
@@ -153,7 +173,7 @@ ${list([...dayColumns, `note.${MEDICATION_CLASS_KEY}`])}
       and:
         - 'formula.medication == 1'
     order:
-${list(["formula.day", "pain", "medication", `note.${MEDICATION_CLASS_KEY}`])}
+${list(["formula.day", "formula.status", "medication", `note.${MEDICATION_CLASS_KEY}`])}
     sort:
       - property: formula.day
         direction: DESC
