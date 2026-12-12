@@ -2,13 +2,14 @@
 
 A quick, private headache and migraine diary for Obsidian. Log a day in a few taps — on your phone during an attack, or later on your desktop — and keep every record as a plain Markdown note you own.
 
-> Status: early development. The quick log and the logging link work; the calendar, the monthly medication count and the doctor export are next.
+> Status: early development. The quick log, the logging links and the overview base work; a calendar view and a doctor export are next.
 
 ## What it does
 
 - **Quick log.** Four large pain buttons (no pain, mild, moderate, severe), then your medication and possible triggers. Every tap saves; there is nothing to confirm. Tap a selected choice again to undo it.
 - **One note per day.** `headache-diary/2026-03-14.md`, with the record in its properties. Use them in Bases, search or any other plugin, and they stay readable if you remove this plugin.
 - **Honest records.** A day you did not log stays unknown. The plugin never fills in "no pain" or "no medication" for you, and it records which medication you took on a day, not doses.
+- **Overview base** with your month at a glance and the counts a doctor asks for: headache days, severe days, medication days, triptan days and pain reliever days per month.
 - **Logging links** for phone shortcuts and launchers (see below).
 - **Private.** No network access, no telemetry. Your diary never leaves your vault.
 
@@ -26,9 +27,22 @@ date: 2026-03-14
 pain: severe
 medication_status: taken
 medication: [Sumatriptan]
+medication_class: [triptan]
 triggers: [Sleep]
 ---
 ```
+
+## Overview
+
+Run **Headache Diary: Open overview**. The first time it creates `headache-diary.base` in the diary folder (it never overwrites one); edit it like any base. Its views:
+
+- **This month**: every logged day with pain, medication and triggers, and the month's totals.
+- **Per month**: one group per month with the number of logged days, headache days, severe days, medication days, triptan days and pain reliever days.
+- **Headache days** and **Medication days**: just those days.
+
+Every number counts days. A day without a pain entry counts as not logged, never as a day without pain. To count by class, each day note also gets a `medication_class` property. The plugin manages it from your medication settings, so edit the class in the settings, not in the note. After changing a medication's class, close the settings (or run **Update medication classes in all days**) and the existing days follow, also when the change arrives from another device.
+
+The base looks at day notes (named `YYYY-MM-DD`) directly in the diary folder. If you change the folder later, run **Open overview** again: it creates a base in the new folder, and the old one keeps looking at the old folder.
 
 ## Logging links
 

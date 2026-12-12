@@ -9,12 +9,14 @@ import {
 	applyUriLog,
 	dateKey,
 	dayPath,
+	isDateKey,
 	describeUriLog,
 	normalizeSettings,
 	parseUri,
 	type DiarySettings,
 	type Frontmatter,
 } from "./diary.ts";
+import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
 import { QuickLogModal } from "./quick-log.ts";
 import { DiarySettingTab } from "./settings.ts";
 
@@ -31,6 +33,16 @@ export default class HeadacheDiary extends Plugin {
 			id: "quick-log",
 			name: "Log today",
 			callback: () => this.openQuickLog(),
+		});
+		this.addCommand({
+			id: "create-overview",
+			name: "Open overview",
+			callback: () => void this.openOverview(),
+		});
+		this.addCommand({
+			id: "update-medication-classes",
+			name: "Update medication classes in all days",
+			callback: () => void this.reportClassUpdate(),
 		});
 		this.registerObsidianProtocolHandler(
 			URI_ACTION,
@@ -79,12 +91,85 @@ export default class HeadacheDiary extends Plugin {
 		let result: Frontmatter = {};
 		await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
 			change(fm);
+			syncMedicationClasses(fm, this.settings.medications);
 			result = { ...fm };
 		});
 		return result;
 	}
 
-	private async createDay(date: string): Promise<TFile> {
+	/** Opens the overview base, creating it (never overwriting) when it is missing. */
+	async openOverview(): Promise<void> {
+		const path = normalizePath(basePath(this.settings.folder));
+		let file = this.app.vault.getAbstractFileByPath(path);
+		if (!file) {
+			try {
+				await this.ensureFolder();
+				file = await this.app.vault.create(path, overviewBase(normalizePath(this.settings.folder)));
+				new Notice(`Created ${path}`);
+			} catch (error) {
+				console.error("Headache diary: could not create the overview", error);
+				new Notice(`Headache diary: could not create ${path}.`);
+				return;
+			}
+		}
+		if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file);
+		else new Notice(`Headache diary: ${path} is a folder, not a base.`);
+	}
+
+	/**
+	 * Brings `medication_class` in line with the settings in every day note,
+	 * for example after a medication changed class. Writes only notes that change.
+	 */
+	updateMedicationClasses(): Promise<number> {
+		// One run at a time: a second request waits for the first and then rechecks.
+		const run = this.classUpdate.then(() => this.syncAllClasses());
+		this.classUpdate = run.catch(() => 0);
+		return run;
+	}
+
+	private classUpdate: Promise<number> = Promise.resolve(0);
+
+	private async syncAllClasses(): Promise<number> {
+		const folder = normalizePath(this.settings.folder);
+		const days = this.app.vault
+			.getMarkdownFiles()
+			.filter((file) => file.parent?.path === folder && isDateKey(file.basename));
+		let changed = 0;
+		for (const file of days) {
+			const cached: Frontmatter = { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) };
+			if (!syncMedicationClasses(cached, this.settings.medications)) continue;
+			// Same queue as the quick log; a note deleted or renamed meanwhile is skipped, never recreated.
+			const run = this.writes.then(async () => {
+				if (this.app.vault.getAbstractFileByPath(file.path) !== file) return false;
+				let did = false;
+				await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
+					did = syncMedicationClasses(fm, this.settings.medications);
+				});
+				return did;
+			});
+			this.writes = run.catch(() => undefined);
+			if (await run) changed++;
+		}
+		return changed;
+	}
+
+	/** Settings synced from another device may change classes: bring the days in line. */
+	async onExternalSettingsChange(): Promise<void> {
+		this.settings = normalizeSettings(await this.loadData());
+		await this.updateMedicationClasses();
+	}
+
+	private async reportClassUpdate(): Promise<void> {
+		try {
+			const changed = await this.updateMedicationClasses();
+			new Notice(changed ? `Updated the medication class in ${changed} day notes.` : "All day notes are up to date.");
+		} catch (error) {
+			console.error("Headache diary: could not update medication classes", error);
+			new Notice("Headache diary: could not update every day note. Nothing else was changed.");
+		}
+	}
+
+	private async ensureFolder(): Promise<void> {
 		const folder = normalizePath(this.settings.folder);
 		if (folder && folder !== "/" && !this.app.vault.getAbstractFileByPath(folder)) {
 			try {
@@ -94,6 +179,10 @@ export default class HeadacheDiary extends Plugin {
 				if (!this.app.vault.getAbstractFileByPath(folder)) throw error;
 			}
 		}
+	}
+
+	private async createDay(date: string): Promise<TFile> {
+		await this.ensureFolder();
 		try {
 			return await this.app.vault.create(normalizePath(dayPath(this.settings.folder, date)), `---\ndate: ${date}\n---\n`);
 		} catch (error) {

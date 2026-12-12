@@ -38,7 +38,17 @@ export class DiarySettingTab extends PluginSettingTab {
 		super(app, plugin);
 	}
 
+	/** The name → class map when the tab was drawn, to see on close whether a class changed. */
+	private shownClasses = "";
+
+	private classMap(): string {
+		return JSON.stringify(
+			this.plugin.settings.medications.map((m) => [m.name.trim().toLowerCase(), m.class]).sort(),
+		);
+	}
+
 	getSettingDefinitions(): SettingDefinitionItem[] {
+		this.shownClasses ||= this.classMap();
 		const medications = this.plugin.settings.medications;
 		return [
 			{ name: "Folder", desc: FOLDER_DESC, render: (s) => this.folderRow(s) },
@@ -75,6 +85,7 @@ export class DiarySettingTab extends PluginSettingTab {
 
 	/** Before Obsidian 1.13 only. */
 	display(): void {
+		this.shownClasses ||= this.classMap();
 		const el = this.containerEl;
 		el.empty();
 		this.folderRow(new Setting(el).setName("Folder").setDesc(FOLDER_DESC));
@@ -90,12 +101,20 @@ export class DiarySettingTab extends PluginSettingTab {
 	}
 
 	hide(): void {
+		const shown = this.shownClasses;
+		this.shownClasses = "";
 		// Drop rows left empty so the quick log never shows a blank button.
 		const settings = this.plugin.settings;
 		const kept = settings.medications.filter((m) => m.name);
 		if (kept.length !== settings.medications.length) {
 			settings.medications = kept;
 			void this.plugin.saveSettings();
+		}
+		// Only when a medication's class changed: keep the counts in the overview right.
+		if (shown && this.classMap() !== shown) {
+			void this.plugin
+				.updateMedicationClasses()
+				.catch((error) => console.error("Headache diary: could not update medication classes", error));
 		}
 	}
 

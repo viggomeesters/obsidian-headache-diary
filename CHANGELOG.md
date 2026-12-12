@@ -9,3 +9,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - Quick log dialog: pain, medication and possible triggers, saved on every tap to one note per day.
 - `obsidian://headache-diary` logging links.
 - Settings for the folder, the medication list with classes, and the triggers.
+- Overview base (command *Open overview*) with This month, Per month, Headache days and Medication days views.
+- `medication_class` on every day note, kept in line with the settings (command *Update medication classes in all days*).
