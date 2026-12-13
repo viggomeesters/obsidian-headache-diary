@@ -69,7 +69,10 @@ test("a heading inside a code block does not end Activity", () => {
 
 test("profile: locale, author and callouts; everything else keeps the default", () => {
 	const style = styleFromProfile('version = 1\nlocale = "nl"   # comment\nauthor = "Viggo"\n[folders]\nheading = "No"\n[activity]\nheading = "Log"\nday_callout = "day"\n');
-	assert.deepEqual(style, { heading: "Log", dayCallout: "day", messageCallout: "activity-message", locale: "nl", author: "Viggo" });
+	assert.deepEqual(
+		{ heading: style.heading, dayCallout: style.dayCallout, messageCallout: style.messageCallout, locale: style.locale, author: style.author, profile: style.profile },
+		{ heading: "Log", dayCallout: "day", messageCallout: "activity-message", locale: "nl", author: "Viggo", profile: true },
+	);
 	assert.deepEqual(styleFromProfile(null), DEFAULT_STYLE);
 	assert.equal(longDate("2026-12-13", "nl"), "Zondag 13 december 2026");
 	assert.equal(longDate("2024-02-29", "en"), "Thursday 29 February 2024");

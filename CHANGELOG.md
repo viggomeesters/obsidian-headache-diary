@@ -14,6 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Every registration becomes an entry under `## Activity` in the day note (Bubble Vault format): time, pain level, medication, triggers and the note. Taps still save the properties immediately; a link that logs a day adds an entry too (#26).
 - New command **Move day notes to the Activity format** for day notes with a `## Notes` list or only properties (#26).
+- In a vault with a Bubble Vault profile each day is an event package, `YYYYMMDD-headache-day/YYYYMMDD-headache-day.md`, with the event properties, title, Back and Finder buttons and the owner block with its processing status. A day without a typed note counts as processed into the dossier; a typed note opens it again. Settings *Day notes*, *Event folder* and *Event name*; command **Move day notes into Bubble Vault events** (#30).
 
 ## [0.1.1] - 2026-12-12
 

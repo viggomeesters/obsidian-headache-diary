@@ -76,9 +76,14 @@ function literal(value: string): string {
  * 0/1 formulas, so a view shows days, never doses; an unknown day counts as
  * not logged rather than as a day without pain.
  */
-export function overviewBase(folder: string): string {
+export function overviewBase(folder: string, events?: { folder: string; name: string }): string {
 	const clean = cleanFolder(folder);
-	const scope = `file.folder == ${literal(clean)}`;
+	const plain = `file.folder == ${literal(clean)}`;
+	// A day event: <folder>/YYYYMMDD-<name>/YYYYMMDD-<name>.md.
+	const eventFolder = events ? cleanFolder(events.folder) : "";
+	const scope = events
+		? `(${plain} && file.name.length == 10) || (file.folder == ${literal(eventFolder ? `${eventFolder}/` : "")} + file.name && file.name.endsWith(${literal(`-${events.name}`)}))`
+		: plain;
 	const sums = [
 		"formula.logged",
 		"formula.headache",

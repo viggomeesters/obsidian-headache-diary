@@ -12,6 +12,15 @@ export interface ActivityStyle {
 	messageCallout: string;
 	locale: Locale;
 	author: string;
+	/** True when the vault has a Bubble Vault profile. */
+	profile: boolean;
+	/** The event template: `[layout] back`, `finder` and `[templates]`. */
+	back: string;
+	finder: boolean;
+	eventCssclasses: string[];
+	activityContract: string;
+	/** The embed under an event's owner, such as `vault-event-status.base#Wiki status`; empty for none. */
+	eventStatus: string;
 }
 
 /** Bubble Vault's own defaults, used when the vault has no profile. */
@@ -21,6 +30,12 @@ export const DEFAULT_STYLE: ActivityStyle = {
 	messageCallout: "activity-message",
 	locale: "en",
 	author: "Me",
+	profile: false,
+	back: "Back",
+	finder: true,
+	eventCssclasses: ["vault-navigation", "vault-dashboard", "vault-event", "vault-event-v1-1", "vault-event-compact"],
+	activityContract: "provenance-v1",
+	eventStatus: "",
 };
 
 /** Where Bubble Vault keeps the vault profile. */
@@ -32,14 +47,20 @@ export const SOURCE = "Headache Diary";
 /** Shown instead of a time when the time is not known; never a guessed time. */
 export const UNKNOWN_TIME = "—";
 
+const STRING = /^([A-Za-z_]+)\s*=\s*"([^"\\]*)"/;
+const LIST = /^([A-Za-z_]+)\s*=\s*\[([^\]]*)\]/;
+
 /**
  * The style from a Bubble Vault profile: `locale` and `author` at the top,
- * `heading`, `day_callout` and `message_callout` under `[activity]`.
- * Only plain `key = "value"` lines are read; anything else keeps the default.
+ * `heading`, `day_callout` and `message_callout` under `[activity]`, `back`
+ * and `finder` under `[layout]`, and the event template under `[templates]`.
+ * Only one-line `key = "value"` and `key = ["a", "b"]` are read; anything
+ * else keeps the default.
  */
 export function styleFromProfile(toml: string | null): ActivityStyle {
-	const style = { ...DEFAULT_STYLE };
-	if (!toml) return style;
+	const style: ActivityStyle = { ...DEFAULT_STYLE, eventCssclasses: [...DEFAULT_STYLE.eventCssclasses] };
+	if (toml === null) return style;
+	style.profile = true;
 	let table = "";
 	for (const raw of toml.split(/\r?\n/)) {
 		const line = raw.trim();
@@ -48,18 +69,32 @@ export function styleFromProfile(toml: string | null): ActivityStyle {
 			table = header[1].trim();
 			continue;
 		}
-		const pair = /^([A-Za-z_]+)\s*=\s*"([^"\\]*)"/.exec(line);
+		const list = LIST.exec(line);
+		if (list && table === "templates" && list[1] === "event_cssclasses") {
+			const items = [...list[2].matchAll(/"([^"\\]*)"/g)].map((m) => m[1].trim()).filter(Boolean);
+			if (items.length) style.eventCssclasses = items;
+			continue;
+		}
+		const pair = STRING.exec(line);
 		if (!pair) continue;
-		const [, key, value] = pair;
-		if (!value.trim() || /[\r\n[\]|]/.test(value)) continue;
+		const [, key, raw2] = pair;
+		const value = raw2.trim();
+		// eslint-disable-next-line no-control-regex -- control characters would break a callout
+		if (/[\u0000-\u001f[\]|]/.test(value)) continue;
+		if (table === "templates" && key === "event_status") style.eventStatus = value;
+		if (!value) continue;
 		if (table === "") {
-			if (key === "locale" && (value === "en" || value === "nl"))
-				style.locale = value;
-			if (key === "author") style.author = value.trim();
+			if (key === "locale" && (value === "en" || value === "nl")) style.locale = value;
+			if (key === "author") style.author = value;
 		} else if (table === "activity") {
-			if (key === "heading") style.heading = value.trim();
-			if (key === "day_callout") style.dayCallout = value.trim();
-			if (key === "message_callout") style.messageCallout = value.trim();
+			if (key === "heading") style.heading = value;
+			if (key === "day_callout") style.dayCallout = value;
+			if (key === "message_callout") style.messageCallout = value;
+		} else if (table === "layout") {
+			if (key === "back") style.back = value;
+			if (key === "finder") style.finder = value !== "off";
+		} else if (table === "templates") {
+			if (key === "activity_contract") style.activityContract = value;
 		}
 	}
 	return style;
