@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
 ### Fixed
 
 - Text typed in the quick log was lost when you pressed **Done** or closed it without **Add note**. Done, closing, Enter and **Save** now all save it; Shift+Enter adds a line (#26).
