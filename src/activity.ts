@@ -147,6 +147,9 @@ export function renderBubble(style: ActivityStyle, bubble: Bubble): string {
 		throw new Error(
 			"The text has a line that reads as a Bubble Vault invocation marker.",
 		);
+	for (const label of [style.author, bubble.source ?? SOURCE])
+		// eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
+		if (!label.trim() || /[\u0000-\u001f\u007f-\u009f]/.test(label)) throw new Error(`Author and source must be one line without control characters: ${JSON.stringify(label)}`);
 	const lines = [`> [!${style.messageCallout}|human] ${style.author}`];
 	for (const line of text.split(/\r?\n/)) {
 		const clean = line.trimEnd();
@@ -165,6 +168,14 @@ function fenceMarker(line: string): [string, number] | null {
 	let len = 0;
 	while (line[len] === ch) len++;
 	return len >= 3 ? [ch, len] : null;
+}
+
+/** A real calendar date in YYYY-MM-DD, as Bubble Vault's Date::parse accepts. */
+function isDate(text: string): boolean {
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+	if (!m) return false;
+	const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+	return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 }
 
 const isSectionHeading = (line: string) => /^#{1,2} /.test(line);
@@ -212,8 +223,9 @@ export function addBubble(
 				`${style.heading} is not the last section (another heading on line ${index + 1}).`,
 			);
 		if (line.startsWith(dayPrefix)) {
-			const date = line.slice(dayPrefix.length).split("]")[0];
-			if (/^\d{4}-\d{2}-\d{2}$/.test(date)) newest = date;
+			const rest = line.slice(dayPrefix.length);
+			const date = rest.includes("]") ? rest.split("]")[0] : "";
+			if (isDate(date)) newest = date;
 		}
 	}
 	let out = note.trimEnd();

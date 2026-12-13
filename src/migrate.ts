@@ -1,7 +1,7 @@
 // Moves a day note to the Activity format: one bubble with the day's summary
 // (time unknown) and one bubble per line of the old Notes list, with its own time.
 import { addBubble, type ActivityStyle } from "./activity.ts";
-import { dayStatus, type Frontmatter } from "./diary.ts";
+import type { Frontmatter } from "./diary.ts";
 import { NOTES_HEADING, readNotes } from "./notes.ts";
 import { statusSummary, summaryLine } from "./registration.ts";
 
@@ -18,8 +18,21 @@ const ITEM = /^(?:[-*+]|\d+[.)]) /;
  */
 export function migrateDay(style: ActivityStyle, content: string, date: string, fm: Frontmatter): Migration {
 	const eol = content.includes("\r\n") ? "\r\n" : "\n";
-	const lines = content.split(eol);
-	if (lines.some((l) => l.trimEnd() === `## ${style.heading}`)) return { kind: "skip", reason: "already has Activity" };
+	const all = content.split(eol);
+	// A day registered before it was moved: migrate what comes before its Activity
+	// and keep that section after the moved bubbles, so days stay in order.
+	const at = all.findIndex((l) => l.trimEnd() === `## ${style.heading}`);
+	if (at !== -1) {
+		const before = all.slice(0, at).join(eol);
+		if (!readNotes(before).length) return { kind: "skip", reason: "already has Activity" };
+		const moved = migrateDay(style, before, date, fm);
+		if (moved.kind === "skip") return moved;
+		const rest = all.slice(at + 1);
+		// The same day as the moved bubbles: one day header, not two.
+		if (rest[0] === "" && rest[1]?.startsWith(`> [!${style.dayCallout}|${date}]`)) rest.splice(0, 2);
+		return { kind: "done", content: moved.content + rest.join(eol) };
+	}
+	const lines = all;
 	const notes = readNotes(content);
 	let body = content;
 	const start = lines.findIndex((l) => l.trim() === NOTES_HEADING);
@@ -37,7 +50,10 @@ export function migrateDay(style: ActivityStyle, content: string, date: string, 
 		body = rest.join(eol);
 	}
 	let out = body;
-	if (dayStatus(fm) !== "unknown" || !notes.length) out = addBubble(style, out, { date, time: null, text: summaryLine(fm) });
+	const summary = summaryLine(fm);
+	const logged = summary !== summaryLine({});
+	if (!logged && !notes.length) return { kind: "skip", reason: "nothing logged" };
+	if (logged) out = addBubble(style, out, { date, time: null, text: summary });
 	for (const note of notes) {
 		const text = note.status ? `${statusSummary(note.status)}\n\n${note.text}` : note.text;
 		if (!text.trim()) continue;

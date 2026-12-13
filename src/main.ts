@@ -126,10 +126,43 @@ export default class HeadacheDiary extends Plugin {
 		const activity = range(this.style.heading);
 		// Top-level items only (a negative parent), the same rule as readNotes().
 		const items = (cache?.listItems ?? []).filter((item) => item.parent < 0 && inside(notes, item.position.start.line)).length;
+		if (!activity) return items;
+		const exact = this.bubbleCounts.get(file.path);
+		if (exact && exact.mtime === file.stat.mtime) return items + exact.count;
+		this.countBubbles();
+		// Until the note is read: a bubble longer than a summary-only one holds a note.
 		const bubbles = (cache?.sections ?? []).filter(
 			(s) => s.type === "callout" && inside(activity, s.position.start.line) && s.position.end.line - s.position.start.line >= 5,
 		).length;
 		return items + bubbles;
+	}
+
+	/** Bubbles with a note per day note, read from the file; keyed by path and checked against mtime. */
+	private bubbleCounts = new Map<string, { mtime: number; count: number }>();
+	private counting: Promise<void> | null = null;
+
+	/** Reads the day notes whose count is missing or stale, then redraws once if a count changed. */
+	private countBubbles(): void {
+		if (this.counting) return;
+		this.counting = (async () => {
+			const folder = normalizePath(this.settings.folder);
+			let changed = false;
+			for (const file of this.app.vault.getMarkdownFiles()) {
+				if (file.parent?.path !== folder || !isDateKey(file.basename)) continue;
+				const known = this.bubbleCounts.get(file.path);
+				if (known && known.mtime === file.stat.mtime) continue;
+				try {
+					const content = await this.app.vault.cachedRead(file);
+					const count = bubbleNotes(this.style, content, file.basename).filter((n) => n.text).length;
+					this.bubbleCounts.set(file.path, { mtime: file.stat.mtime, count });
+					changed = true;
+				} catch {
+					// Unreadable now: the estimate stays until the next redraw.
+				}
+			}
+			this.counting = null;
+			if (changed) this.notifyDiary();
+		})();
 	}
 
 	/** How bubbles look: the vault's Bubble Vault profile, or Bubble Vault's defaults. */
@@ -186,17 +219,22 @@ export default class HeadacheDiary extends Plugin {
 			const skipped: string[] = [];
 			for (const file of days) {
 				let reason = "";
-				await this.app.vault.process(file, (content) => {
-					const info = getFrontMatterInfo(content);
-					const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
-					const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
-					const result = migrateDay(style, content, file.basename, fm);
-					if (result.kind === "done") return result.content;
-					reason = result.reason;
-					return content;
-				});
+				try {
+					await this.app.vault.process(file, (content) => {
+						const info = getFrontMatterInfo(content);
+						const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
+						const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
+						const result = migrateDay(style, content, file.basename, fm);
+						if (result.kind === "done") return result.content;
+						reason = result.reason;
+						return content;
+					});
+				} catch (error) {
+					// One note that cannot be read or moved never stops the others; it stays as it was.
+					reason = error instanceof Error ? error.message : String(error);
+				}
 				if (!reason) changed++;
-				else if (reason !== "already has Activity") skipped.push(`${file.basename}: ${reason}`);
+				else if (reason !== "already has Activity" && reason !== "nothing logged") skipped.push(`${file.basename}: ${reason}`);
 			}
 			return { changed, skipped };
 		});

@@ -114,3 +114,25 @@ test("migration of a properties-only day", () => {
 		content: "---\ndate: 2026-03-14\npain: none\n---\n\n## Activity\n\n> [!activity-day|2026-03-14] Saturday 14 March 2026\n\n> [!activity-message|human] Alex\n> 🟢 No pain\n>\n> *— · Alex · Headache Diary*\n",
 	});
 });
+
+test("migration of a day registered before the move: old notes first, one day header", () => {
+	const registered = addBubble(ALEX, "---\npain: none\n---\n\n## Notes\n\n- 07:00 — early\n", { date: "2026-03-14", time: "09:00", text: "🟢 No pain" });
+	const result = migrateDay(ALEX, registered, "2026-03-14", { pain: "none" });
+	assert.equal(result.kind, "done");
+	if (result.kind !== "done") return;
+	assert.equal(
+		result.content,
+		"---\npain: none\n---\n\n## Activity\n\n> [!activity-day|2026-03-14] Saturday 14 March 2026\n\n> [!activity-message|human] Alex\n> 🟢 No pain\n>\n> *— · Alex · Headache Diary*\n\n> [!activity-message|human] Alex\n> early\n>\n> *07:00 · Alex · Headache Diary*\n\n> [!activity-message|human] Alex\n> 🟢 No pain\n>\n> *09:00 · Alex · Headache Diary*\n",
+	);
+	assert.deepEqual(migrateDay(ALEX, result.content, "2026-03-14", { pain: "none" }), { kind: "skip", reason: "already has Activity" });
+});
+
+test("migration skips a day with nothing logged; refuses labels with control characters", () => {
+	assert.deepEqual(migrateDay(ALEX, "---\ndate: 2026-03-14\n---\n", "2026-03-14", {}), { kind: "skip", reason: "nothing logged" });
+	assert.throws(() => addBubble({ ...ALEX, author: "A\tB" }, "", { date: "2026-03-14", time: "09:00", text: "x" }), /control/);
+});
+
+test("an invalid day header does not count as a later day", () => {
+	const out = addBubble(ALEX, "## Activity\n\n> [!activity-day|2026-13-45] Nonsense\n", { date: "2026-03-14", time: "09:00", text: "x" });
+	assert.ok(out.includes("> [!activity-day|2026-03-14]"));
+});

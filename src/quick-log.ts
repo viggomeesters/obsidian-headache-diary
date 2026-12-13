@@ -26,8 +26,6 @@ export class QuickLogModal extends Modal {
 	private day: Frontmatter = {};
 	/** Text typed but not yet added; survives redraws after a tap. */
 	private draft = "";
-	/** True while a note is being saved, so a second press cannot add it twice. */
-	private savingNote = false;
 	/** A tile was tapped since the last registration of this day. */
 	private dirty = false;
 
@@ -56,28 +54,34 @@ export class QuickLogModal extends Modal {
 	}
 
 	/**
-	 * Writes one Activity bubble for `date` when the day changed since the last
-	 * registration or text was typed. Queued in the plugin, so it completes after
-	 * the modal is gone. A failed save keeps the text in the field.
+	 * Writes one Activity bubble for `date` when a tile was tapped since the last
+	 * registration or text was typed. The text and the change are taken at once,
+	 * so typing on, closing or moving to another day while it saves loses
+	 * nothing; the plugin's queue completes it after the modal is gone. A failed
+	 * save puts the text back in the field and shows it in a notice.
 	 */
 	private async register(date: string): Promise<boolean> {
 		const text = this.draft.trim();
-		if (this.savingNote) return false;
 		if (!text && !this.dirty) return true;
-		this.savingNote = true;
+		this.draft = "";
 		this.dirty = false;
 		try {
 			await this.plugin.addRegistration(date, text);
-			if (date === this.date) this.draft = "";
 			return true;
 		} catch (error) {
 			console.error("Headache diary: could not save the registration", error);
-			if (date === this.date) this.dirty = true;
+			if (date === this.date) {
+				this.dirty = true;
+				this.draft = [text, this.draft].filter(Boolean).join("\n");
+				if (this.contentEl.isConnected) this.render();
+			}
 			new Notice(`Could not save the note for ${date}. ${text ? `Your text: ${text}` : "The choices are saved; the log entry is not."}`, 0);
 			return false;
-		} finally {
-			this.savingNote = false;
 		}
+	}
+
+	private focusNote(): void {
+		this.contentEl.querySelector<HTMLTextAreaElement>(".hd-note-input")?.focus();
 	}
 
 	private render(): void {
@@ -195,8 +199,6 @@ export class QuickLogModal extends Modal {
 		const target = shiftDate(this.date, days);
 		if (target > dateKey(new Date())) return;
 		void this.register(this.date);
-		this.draft = "";
-		this.dirty = false;
 		this.date = target;
 		this.load();
 	}
@@ -231,7 +233,7 @@ export class QuickLogModal extends Modal {
 				for (const note of notes) renderNote(list, note);
 			})
 			.catch(() => list.createDiv({ cls: "hd-muted", text: "The notes of this day could not be read." }));
-		const field = parent.createEl("textarea", {
+		const field: HTMLTextAreaElement = parent.createEl("textarea", {
 			cls: "hd-note-input",
 			attr: {
 				rows: "2",
@@ -244,10 +246,13 @@ export class QuickLogModal extends Modal {
 		const add = parent.createEl("button", { cls: "hd-note-add", text: "Save" });
 		const submit = async () => {
 			this.draft = field.value;
-			add.disabled = true;
-			const saved = await this.register(date);
-			if (saved && date === this.date) this.render();
-			else add.disabled = false;
+			const saving = this.register(date);
+			this.render();
+			this.focusNote();
+			if ((await saving) && date === this.date && this.contentEl.isConnected) {
+				this.render();
+				this.focusNote();
+			}
 		};
 		add.addEventListener("click", () => void submit());
 		field.addEventListener("keydown", (event) => {
