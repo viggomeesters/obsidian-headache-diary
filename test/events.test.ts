@@ -15,6 +15,7 @@ import {
 	markProcessed,
 } from "../src/events.ts";
 import { overviewBase } from "../src/overview.ts";
+import { parse } from "yaml";
 
 const PROFILE = `version = 1
 [layout]
@@ -89,8 +90,22 @@ test("profile: Back label, Finder off, event classes and status", () => {
 	assert.equal(styleFromProfile("").profile, true);
 });
 
-test("overview base covers plain days and day events", () => {
+test("overview base covers plain days and day events, by basename", () => {
 	const base = overviewBase("hd/days", { folder: "hd", name: "headache-day" });
-	assert.ok(base.includes(`(file.folder == "hd/days" && file.name.length == 10) || (file.folder == "hd/" + file.name && file.name.endsWith("-headache-day"))`));
-	assert.ok(overviewBase("hd").includes(`file.folder == "hd"`));
+	const scope = (parse(base) as { filters: { and: string[] } }).filters.and[0];
+	assert.equal(
+		scope,
+		'(file.folder == "hd/days" && /^\\d{4}-\\d{2}-\\d{2}$/.matches(file.basename)) || (file.folder == "hd/" + file.basename && /^\\d{8}-/.matches(file.basename) && file.basename.endsWith("-headache-day"))',
+	);
+	// The same check as Bases, on the paths it gets: folder, basename.
+	const matches = (folder: string, basename: string) =>
+		(folder === "hd/days" && /^\d{4}-\d{2}-\d{2}$/.test(basename)) ||
+		(folder === `hd/${basename}` && /^\d{8}-/.test(basename) && basename.endsWith("-headache-day"));
+	assert.ok(matches("hd/20261213-headache-day", "20261213-headache-day"));
+	assert.ok(matches("hd/days", "2026-12-13"));
+	assert.ok(!matches("hd/20261213-other", "20261213-other"));
+});
+
+test("insertHeader with empty properties stays at the top", () => {
+	assert.equal(insertHeader("---\n---\nText\n\n---\nmore\n", "# T\n"), "---\n---\n\n# T\n\nText\n\n---\nmore\n");
 });

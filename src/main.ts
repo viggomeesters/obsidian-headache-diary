@@ -602,14 +602,15 @@ export default class HeadacheDiary extends Plugin {
 						if (!hasEventHeader(out)) out = insertHeader(out, eventHeader(style, folder, pkg, date, base, status));
 						return out;
 					});
-					await this.makeFolder(pkg);
-					await this.app.fileManager.renameFile(file, target);
+					// Properties before the move: an interrupted run leaves a plain note that the next run finishes.
 					await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
 						applyExtraProperties(fm, this.settings.extraProperties);
 						applyEventProperties(fm, style, date);
 						if (hasText) markPending(fm);
 						else markProcessed(fm, folder, today);
 					});
+					await this.makeFolder(pkg);
+					await this.app.fileManager.renameFile(file, target);
 					moved++;
 				} catch (error) {
 					// One note that cannot be moved never stops the others.

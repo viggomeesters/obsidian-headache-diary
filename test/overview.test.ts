@@ -47,8 +47,7 @@ interface Parsed {
 test("the base is valid YAML and a tricky folder name stays one literal", () => {
 	for (const folder of [`Mike's "diary"`, "back\\slash", "hoofdpijn – dagboek", 'x") || true || ("']) {
 		const parsed = parse(overviewBase(folder)) as Parsed;
-		assert.equal(parsed.filters.and[0], `file.folder == ${JSON.stringify(folder)}`, folder);
-		assert.equal(parsed.filters.and[2], "/^\\d{4}-\\d{2}-\\d{2}$/.matches(file.basename)");
+		assert.equal(parsed.filters.and[0], `file.folder == ${JSON.stringify(folder)} && /^\\d{4}-\\d{2}-\\d{2}$/.matches(file.basename)`, folder);
 		assert.deepEqual(parsed.views.map((v) => v.name), ["This month", "Per month", "Headache days", "Medication days"]);
 		assert.equal(parsed.formulas.logged, 'if(note.pain == "none" || note.pain == "mild" || note.pain == "moderate" || note.pain == "severe" || note.headache_reported == true, 1, 0)');
 	}

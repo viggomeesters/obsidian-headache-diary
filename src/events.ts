@@ -113,7 +113,7 @@ export function hasEventHeader(content: string): boolean {
  */
 export function insertHeader(content: string, header: string): string {
 	const eol = content.includes("\r\n") ? "\r\n" : "\n";
-	const fm = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/.exec(content);
+	const fm = /^---\r?\n(?:[\s\S]*?\r?\n)??---(?:\r?\n|$)/.exec(content);
 	const head = fm ? (fm[0].endsWith("\n") ? fm[0] : fm[0] + eol) : "";
 	const body = content.slice(fm ? fm[0].length : 0).replace(/^(?:\r?\n)+/, "");
 	const block = header.replace(/\n/g, eol);
