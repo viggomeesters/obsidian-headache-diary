@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+
+- Text typed in the quick log was lost when you pressed **Done** or closed it without **Add note**. Done, closing, Enter and **Save** now all save it; Shift+Enter adds a line (#26).
+
+### Changed
+
+- Every registration becomes an entry under `## Activity` in the day note (Bubble Vault format): time, pain level, medication, triggers and the note. Taps still save the properties immediately; a link that logs a day adds an entry too (#26).
+- New command **Move day notes to the Activity format** for day notes with a `## Notes` list or only properties (#26).
+
 ## [0.1.1] - 2026-12-12
 
 ### Fixed
