@@ -152,9 +152,11 @@ export default class HeadacheDiary extends Plugin {
 				const known = this.bubbleCounts.get(file.path);
 				if (known && known.mtime === file.stat.mtime) continue;
 				try {
+					// The mtime before the read: a change during the read is counted again later.
+					const mtime = file.stat.mtime;
 					const content = await this.app.vault.cachedRead(file);
 					const count = bubbleNotes(this.style, content, file.basename).filter((n) => n.text).length;
-					this.bubbleCounts.set(file.path, { mtime: file.stat.mtime, count });
+					this.bubbleCounts.set(file.path, { mtime, count });
 					changed = true;
 				} catch {
 					// Unreadable now: the estimate stays until the next redraw.
