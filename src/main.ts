@@ -1,4 +1,5 @@
 import {
+	FileSystemAdapter,
 	Notice,
 	normalizePath,
 	Plugin,
@@ -28,6 +29,17 @@ import { clockTime, readNotes, type DayNote } from "./notes.ts";
 import { addBubble, DEFAULT_STYLE, PROFILE_PATH, SOURCE, styleFromProfile, type ActivityStyle } from "./activity.ts";
 import { bubbleNotes, registrationText } from "./registration.ts";
 import { migrateDay } from "./migrate.ts";
+import {
+	applyEventProperties,
+	eventDate,
+	eventFolderPath,
+	eventHeader,
+	eventPath,
+	hasEventHeader,
+	insertHeader,
+	markPending,
+	markProcessed,
+} from "./events.ts";
 import { PREVENTIVE_FOLDER, preventiveNote, toChange, type RegimenChange } from "./preventive.ts";
 import { DiarySettingTab } from "./settings.ts";
 
@@ -72,6 +84,11 @@ export default class HeadacheDiary extends Plugin {
 			callback: () => void this.reportMigration(),
 		});
 		this.addCommand({
+			id: "move-days-to-events",
+			name: "Move day notes into Bubble Vault events",
+			callback: () => void this.reportMoveToEvents(),
+		});
+		this.addCommand({
 			id: "update-medication-classes",
 			name: "Update medication classes in all days",
 			callback: () => void this.reportClassUpdate(),
@@ -97,14 +114,44 @@ export default class HeadacheDiary extends Plugin {
 
 	/** Every day note in the diary folder, read from the metadata cache. */
 	loadDiary(): Diary {
-		const folder = normalizePath(this.settings.folder);
 		const diary: Diary = new Map();
-		for (const file of this.app.vault.getMarkdownFiles()) {
-			if (file.parent?.path !== folder || !isDateKey(file.basename)) continue;
+		for (const [date, file] of this.dayFiles()) {
 			const fm: Frontmatter = { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) };
-			diary.set(file.basename, toRecord(file.basename, fm, this.settings.medications, this.noteCount(file)));
+			diary.set(date, toRecord(date, fm, this.settings.medications, this.noteCount(file)));
 		}
 		return diary;
+	}
+
+	/** True when new days are Bubble Vault events: chosen, or automatic in a vault with a Bubble Vault profile. */
+	usesEvents(): boolean {
+		return this.settings.layout === "events" || (this.settings.layout === "auto" && this.style.profile);
+	}
+
+	/** The folder that holds the day events. */
+	eventFolder(): string {
+		return normalizePath(this.settings.eventFolder || this.settings.folder);
+	}
+
+	/** The date of a day note at `path`, plain or event, or null. */
+	dateOf(path: string): string | null {
+		const folder = normalizePath(this.settings.folder);
+		const slash = path.lastIndexOf("/");
+		const parent = slash === -1 ? "" : path.slice(0, slash);
+		const name = path.slice(slash + 1).replace(/\.md$/, "");
+		if (parent === (folder === "/" ? "" : folder) && path.endsWith(".md") && isDateKey(name)) return name;
+		return eventDate(this.eventFolder(), this.settings.eventName, path);
+	}
+
+	/** Every day note by date; when a day has both forms, the event wins. */
+	dayFiles(): Map<string, TFile> {
+		const days = new Map<string, TFile>();
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const date = this.dateOf(file.path);
+			if (!date) continue;
+			const known = days.get(date);
+			if (!known || known.parent?.path === normalizePath(this.settings.folder)) days.set(date, file);
+		}
+		return days;
 	}
 
 	/**
@@ -145,17 +192,15 @@ export default class HeadacheDiary extends Plugin {
 	private countBubbles(): void {
 		if (this.counting) return;
 		this.counting = (async () => {
-			const folder = normalizePath(this.settings.folder);
 			let changed = false;
-			for (const file of this.app.vault.getMarkdownFiles()) {
-				if (file.parent?.path !== folder || !isDateKey(file.basename)) continue;
+			for (const [date, file] of this.dayFiles()) {
 				const known = this.bubbleCounts.get(file.path);
 				if (known && known.mtime === file.stat.mtime) continue;
 				try {
 					// The mtime before the read: a change during the read is counted again later.
 					const mtime = file.stat.mtime;
 					const content = await this.app.vault.cachedRead(file);
-					const count = bubbleNotes(this.style, content, file.basename).filter((n) => n.text).length;
+					const count = bubbleNotes(this.style, content, date).filter((n) => n.text).length;
 					this.bubbleCounts.set(file.path, { mtime, count });
 					changed = true;
 				} catch {
@@ -206,6 +251,9 @@ export default class HeadacheDiary extends Plugin {
 				const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
 				return addBubble(style, content, { date: dateKey(now), time: clockTime(now), text: registrationText(fm, note), source });
 			});
+			// A typed note has to go into the dossier wiki: the day event is open again.
+			if (note.trim() && eventDate(this.eventFolder(), this.settings.eventName, file.path))
+				await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => markPending(fm));
 		});
 		this.writes = run.catch(() => undefined);
 		return run;
@@ -215,18 +263,16 @@ export default class HeadacheDiary extends Plugin {
 	migrateAll(): Promise<{ changed: number; skipped: string[] }> {
 		const run = this.writes.then(async () => {
 			const style = await this.loadStyle();
-			const folder = normalizePath(this.settings.folder);
-			const days = this.app.vault.getMarkdownFiles().filter((f) => f.parent?.path === folder && isDateKey(f.basename));
 			let changed = 0;
 			const skipped: string[] = [];
-			for (const file of days) {
+			for (const [date, file] of this.dayFiles()) {
 				let reason = "";
 				try {
 					await this.app.vault.process(file, (content) => {
 						const info = getFrontMatterInfo(content);
 						const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
 						const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
-						const result = migrateDay(style, content, file.basename, fm);
+						const result = migrateDay(style, content, date, fm);
 						if (result.kind === "done") return result.content;
 						reason = result.reason;
 						return content;
@@ -236,7 +282,7 @@ export default class HeadacheDiary extends Plugin {
 					reason = error instanceof Error ? error.message : String(error);
 				}
 				if (!reason) changed++;
-				else if (reason !== "already has Activity" && reason !== "nothing logged") skipped.push(`${file.basename}: ${reason}`);
+				else if (reason !== "already has Activity" && reason !== "nothing logged") skipped.push(`${date}: ${reason}`);
 			}
 			return { changed, skipped };
 		});
@@ -307,10 +353,9 @@ export default class HeadacheDiary extends Plugin {
 
 	private watchDiary(): void {
 		const isDay = (path: string) => {
-			const folder = normalizePath(this.settings.folder);
 			const name = path.split("/").pop() ?? "";
 			const parent = path.slice(0, path.lastIndexOf("/"));
-			return (parent === folder || parent === this.preventiveFolder()) && isDateKey(name.replace(/\.md$/, ""));
+			return this.dateOf(path) !== null || (parent === this.preventiveFolder() && isDateKey(name.replace(/\.md$/, "")));
 		};
 		const notify = (path: string) => {
 			if (isDay(path)) this.notifyDiary();
@@ -341,10 +386,11 @@ export default class HeadacheDiary extends Plugin {
 
 	/** The note for `date`, or null when the day has not been logged. */
 	dayFile(date: string): TFile | null {
-		const file = this.app.vault.getAbstractFileByPath(
-			normalizePath(dayPath(this.settings.folder, date)),
-		);
-		return file instanceof TFile ? file : null;
+		for (const path of [eventPath(this.eventFolder(), date, this.settings.eventName), dayPath(this.settings.folder, date)]) {
+			const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+			if (file instanceof TFile) return file;
+		}
+		return null;
 	}
 
 	/** A copy of the day's properties; empty when the day has no note yet. */
@@ -385,7 +431,7 @@ export default class HeadacheDiary extends Plugin {
 		if (!file) {
 			try {
 				await this.ensureFolder();
-				file = await this.app.vault.create(path, overviewBase(normalizePath(this.settings.folder)));
+				file = await this.app.vault.create(path, overviewBase(normalizePath(this.settings.folder), this.usesEvents() ? { folder: this.eventFolder(), name: this.settings.eventName } : undefined));
 				new Notice(`Created ${path}`);
 			} catch (error) {
 				console.error("Headache diary: could not create the overview", error);
@@ -411,10 +457,7 @@ export default class HeadacheDiary extends Plugin {
 	private classUpdate: Promise<number> = Promise.resolve(0);
 
 	private async syncAllClasses(): Promise<number> {
-		const folder = normalizePath(this.settings.folder);
-		const days = this.app.vault
-			.getMarkdownFiles()
-			.filter((file) => file.parent?.path === folder && isDateKey(file.basename));
+		const days = [...this.dayFiles().values()];
 		let changed = 0;
 		for (const file of days) {
 			const cached: Frontmatter = { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) };
@@ -463,6 +506,7 @@ export default class HeadacheDiary extends Plugin {
 	}
 
 	private async createDay(date: string): Promise<TFile> {
+		if (this.usesEvents()) return this.createEvent(date);
 		await this.ensureFolder();
 		try {
 			return await this.app.vault.create(normalizePath(dayPath(this.settings.folder, date)), `---\ndate: ${date}\n---\n`);
@@ -470,6 +514,123 @@ export default class HeadacheDiary extends Plugin {
 			const existing = this.dayFile(date);
 			if (existing) return existing;
 			throw error;
+		}
+	}
+
+	/** Creates a folder and its parents; one created meanwhile (sync, another device) is fine. */
+	private async makeFolder(path: string): Promise<void> {
+		const folder = normalizePath(path);
+		if (!folder || folder === "/" || this.app.vault.getAbstractFileByPath(folder)) return;
+		const parent = folder.includes("/") ? folder.slice(0, folder.lastIndexOf("/")) : "";
+		if (parent) await this.makeFolder(parent);
+		try {
+			await this.app.vault.createFolder(folder);
+		} catch (error) {
+			if (!this.app.vault.getAbstractFileByPath(folder)) throw error;
+		}
+	}
+
+	/** The vault's folder on disk, for the Finder button; null on mobile. */
+	private basePath(): string | null {
+		const adapter = this.app.vault.adapter;
+		return adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null;
+	}
+
+	/** The status embed under the owner: from the profile, else Bubble Vault's status base when the vault has it. */
+	private eventStatus(): string {
+		if (this.style.eventStatus) return this.style.eventStatus;
+		const has = this.app.vault.getFiles().some((f) => f.name === "vault-event-status.base");
+		return has ? "vault-event-status.base#Wiki status" : "";
+	}
+
+	/** A new day as a Bubble Vault event package, processed until a note is typed. */
+	private async createEvent(date: string): Promise<TFile> {
+		const folder = this.eventFolder();
+		const pkg = normalizePath(eventFolderPath(folder, date, this.settings.eventName));
+		await this.makeFolder(pkg);
+		const header = eventHeader(this.style, folder, pkg, date, this.basePath(), this.eventStatus());
+		let file: TFile;
+		try {
+			file = await this.app.vault.create(normalizePath(eventPath(folder, date, this.settings.eventName)), insertHeader(`---\ndate: ${date}\n---\n`, header));
+		} catch (error) {
+			const existing = this.dayFile(date);
+			if (existing) return existing;
+			throw error;
+		}
+		await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
+			applyExtraProperties(fm, this.settings.extraProperties);
+			applyEventProperties(fm, this.style, date);
+			markProcessed(fm, folder, dateKey(new Date()));
+		});
+		return file;
+	}
+
+	/**
+	 * Moves every plain day note into its event package: the Activity format
+	 * first, then the package, the event properties, the navigation and owner
+	 * block, and the processing status (open when the day has a typed note).
+	 * Obsidian updates links to the moved notes. Other text stays as it is.
+	 */
+	moveToEvents(): Promise<{ moved: number; skipped: string[] }> {
+		const run = this.writes.then(async () => {
+			const style = await this.loadStyle();
+			const folder = this.eventFolder();
+			const plain = normalizePath(this.settings.folder);
+			const base = this.basePath();
+			const status = this.eventStatus();
+			const today = dateKey(new Date());
+			let moved = 0;
+			const skipped: string[] = [];
+			const days = this.app.vault.getMarkdownFiles().filter((f) => f.parent?.path === plain && isDateKey(f.basename));
+			for (const file of days) {
+				const date = file.basename;
+				const target = normalizePath(eventPath(folder, date, this.settings.eventName));
+				try {
+					if (this.app.vault.getAbstractFileByPath(target)) {
+						skipped.push(`${date}: ${target} already exists`);
+						continue;
+					}
+					const pkg = normalizePath(eventFolderPath(folder, date, this.settings.eventName));
+					let hasText = false;
+					await this.app.vault.process(file, (content) => {
+						const info = getFrontMatterInfo(content);
+						const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
+						const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
+						const result = migrateDay(style, content, date, fm);
+						let out = result.kind === "done" ? result.content : content;
+						hasText = readNotes(out).length > 0 || bubbleNotes(style, out, date).some((n) => n.text);
+						if (!hasEventHeader(out)) out = insertHeader(out, eventHeader(style, folder, pkg, date, base, status));
+						return out;
+					});
+					// Properties before the move: an interrupted run leaves a plain note that the next run finishes.
+					await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
+						applyExtraProperties(fm, this.settings.extraProperties);
+						applyEventProperties(fm, style, date);
+						if (hasText) markPending(fm);
+						else markProcessed(fm, folder, today);
+					});
+					await this.makeFolder(pkg);
+					await this.app.fileManager.renameFile(file, target);
+					moved++;
+				} catch (error) {
+					// One note that cannot be moved never stops the others.
+					skipped.push(`${date}: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}
+			return { moved, skipped };
+		});
+		this.writes = run.catch(() => undefined);
+		return run;
+	}
+
+	private async reportMoveToEvents(): Promise<void> {
+		try {
+			const { moved, skipped } = await this.moveToEvents();
+			if (skipped.length) console.warn("Headache diary: day notes not moved", skipped);
+			new Notice(`Moved ${moved} day notes into events.${skipped.length ? ` ${skipped.length} not moved; see the console.` : ""}`);
+		} catch (error) {
+			console.error("Headache diary: could not move the day notes", error);
+			new Notice("Headache diary: could not move every day note. Notes already moved stay moved.");
 		}
 	}
 

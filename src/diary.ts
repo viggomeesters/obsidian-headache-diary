@@ -36,7 +36,16 @@ export interface DiarySettings {
 	triggers: string[];
 	/** Properties added to every note the plugin writes, when missing (for vault rules such as type and category). */
 	extraProperties: Record<string, string>;
+	/** Day notes as plain `YYYY-MM-DD.md`, as Bubble Vault events, or events when the vault has a Bubble Vault profile. */
+	layout: DayLayout;
+	/** The folder of the day events; empty means the diary folder. */
+	eventFolder: string;
+	/** The name after the date of a day event: `20261213-headache-day`. */
+	eventName: string;
 }
+
+export const DAY_LAYOUTS = ["auto", "plain", "events"] as const;
+export type DayLayout = (typeof DAY_LAYOUTS)[number];
 
 export const DEFAULT_SETTINGS: DiarySettings = {
 	folder: "headache-diary",
@@ -47,6 +56,9 @@ export const DEFAULT_SETTINGS: DiarySettings = {
 	],
 	triggers: ["Stress", "Sleep", "Food", "Illness", "Dehydration"],
 	extraProperties: {},
+	layout: "auto",
+	eventFolder: "",
+	eventName: "headache-day",
 };
 
 /** Property names in a day note. */
@@ -133,7 +145,21 @@ export function normalizeSettings(raw: unknown): DiarySettings {
 				data.triggers.filter((t): t is string => typeof t === "string"),
 			)
 		: [...DEFAULT_SETTINGS.triggers];
-	return { folder: folder || DEFAULT_SETTINGS.folder, medications, triggers, extraProperties: parseProperties(data.extraProperties) };
+	const layout = DAY_LAYOUTS.find((l) => l === data.layout) ?? DEFAULT_SETTINGS.layout;
+	const eventFolder = typeof data.eventFolder === "string" ? cleanFolder(data.eventFolder) : "";
+	const eventName =
+		typeof data.eventName === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.eventName.trim())
+			? data.eventName.trim()
+			: DEFAULT_SETTINGS.eventName;
+	return {
+		folder: folder || DEFAULT_SETTINGS.folder,
+		medications,
+		triggers,
+		extraProperties: parseProperties(data.extraProperties),
+		layout,
+		eventFolder,
+		eventName,
+	};
 }
 
 /** `key: value` pairs from settings: an object or text lines. Keys are trimmed; reserved diary keys are refused. */

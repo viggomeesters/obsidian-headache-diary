@@ -101,6 +101,10 @@ Each time you log, the day note gets one entry under `## Activity`: the time, th
 
 The entries use the format of [Bubble Vault](https://github.com/viggomeesters/obsidian-bubble-vault). With Bubble Vault they show as chat bubbles, and the heading, callout names, language of the day line and author come from `.bubble-vault/profile.toml`; without it they are ordinary callouts with the author "Me". A link that logs a day (see below) adds an entry too.
 
+### Day notes as Bubble Vault events
+
+In a vault with a Bubble Vault profile (setting *Day notes*: Automatic), each day is an event package such as `headache-diary/20261213-headache-day/20261213-headache-day.md`, in the *Event folder* (usually the dossier the diary belongs to). It gets what Bubble Vault gives every event: the event properties, a title, Back and Finder buttons, and the owner block with the processing status. A day without a typed note counts as processed into that dossier, because the dashboard already shows it; a day with a typed note stays open, so the note can be worked into the dossier. **Headache Diary: Move day notes into Bubble Vault events** moves plain day notes into packages; Obsidian updates links to them. Choose *Plain notes* to keep `YYYY-MM-DD.md`.
+
 Day notes from version 0.1 keep their `## Notes` list and still show in the quick log and dashboard. **Headache Diary: Move day notes to the Activity format** converts them: one entry with the day's properties, with `—` as the time because that time is not known, and one entry per old note with its own time. Notes whose *Notes* section holds anything but a list are left alone and listed in the developer console. Other text in the note stays as it is.
 
 ## Preventive medication
@@ -154,7 +158,7 @@ A medication you list with a dose (`Sumatriptan 50mg`) counts as the medication 
 
 - **Network:** none. The plugin makes no requests and sends nothing anywhere.
 - **Vault access:** to find your day notes, the plugin lists the vault's Markdown files and keeps the ones directly in the diary folder named `YYYY-MM-DD.md`, plus `preventive/` inside it. It reads their properties through Obsidian's metadata cache, and reads a note's text only to show or add log entries. It reads `.bubble-vault/profile.toml` when it exists, for the format of those entries.
-- **Writes:** only notes in the diary folder (day notes and preventive notes) and, when you ask for it, the overview base. It changes only its own properties, adds entries at the end of the `## Activity` section and, when you run the move command, turns the *Notes* list into entries; also automatically after you change a medication's class, and never deletes a note.
+- **Writes:** only notes in the diary folder and the event folder (day notes and preventive notes) and, when you ask for it, the overview base. It changes only its own properties, adds entries at the end of the `## Activity` section and, when you run the move command, turns the *Notes* list into entries; also automatically after you change a medication's class, and never deletes a note.
 - **Clipboard, shell, files outside the vault:** not used.
 
 ## Release files

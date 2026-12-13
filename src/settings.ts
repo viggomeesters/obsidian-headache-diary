@@ -7,6 +7,7 @@ import {
 } from "obsidian";
 import {
 	cleanFolder,
+	DAY_LAYOUTS,
 	DEFAULT_SETTINGS,
 	MEDICATION_CLASS_LABELS,
 	MEDICATION_CLASSES,
@@ -16,10 +17,15 @@ import {
 	parseProperties,
 } from "./diary.ts";
 import type HeadacheDiary from "./main.ts";
+import { cleanEventName } from "./events.ts";
 
 /** Obsidian draws a tab from getSettingDefinitions() from this version on. */
 const DECLARATIVE = "1.13.0";
 
+const LAYOUT_DESC =
+	"Plain notes are YYYY-MM-DD.md in the folder above. Bubble Vault events are one package per day (YYYYMMDD-headache-day) with Back, Finder, owner and status. Automatic uses events when the vault has a Bubble Vault profile. Existing notes move only with the command Move day notes into Bubble Vault events.";
+const EVENT_FOLDER_DESC = "Where day events go, usually the dossier the diary belongs to. Empty: the folder above.";
+const EVENT_NAME_DESC = "The name after the date: 20261213-headache-day. Lowercase letters, digits and dashes.";
 const FOLDER_DESC =
 	"Each day is one note in this folder, named YYYY-MM-DD. Existing notes are not moved when you change it.";
 const MEDICATION_DESC =
@@ -86,7 +92,12 @@ export class DiarySettingTab extends PluginSettingTab {
 			{
 				type: "group",
 				heading: "Vault",
-				items: [{ name: "Properties for diary notes", desc: PROPS_DESC, render: (s) => this.propertiesRow(s) }],
+				items: [
+					{ name: "Properties for diary notes", desc: PROPS_DESC, render: (s) => this.propertiesRow(s) },
+					{ name: "Day notes", desc: LAYOUT_DESC, render: (s) => this.layoutRow(s) },
+					{ name: "Event folder", desc: EVENT_FOLDER_DESC, render: (s) => this.eventFolderRow(s) },
+					{ name: "Event name", desc: EVENT_NAME_DESC, render: (s) => this.eventNameRow(s) },
+				],
 			},
 		];
 	}
@@ -109,6 +120,48 @@ export class DiarySettingTab extends PluginSettingTab {
 		new Setting(el).setName("Vault").setHeading();
 		this.propertiesRow(
 			new Setting(el).setName("Properties for diary notes").setDesc(PROPS_DESC),
+		);
+		this.layoutRow(new Setting(el).setName("Day notes").setDesc(LAYOUT_DESC));
+		this.eventFolderRow(new Setting(el).setName("Event folder").setDesc(EVENT_FOLDER_DESC));
+		this.eventNameRow(new Setting(el).setName("Event name").setDesc(EVENT_NAME_DESC));
+	}
+
+	private layoutRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addDropdown((dropdown) =>
+			dropdown
+				.addOptions({ auto: "Automatic", plain: "Plain notes", events: "Bubble Vault events" })
+				.setValue(settings.layout)
+				.onChange(async (value) => {
+					settings.layout = DAY_LAYOUTS.find((l) => l === value) ?? "auto";
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private eventFolderRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addText((text) =>
+			text
+				.setPlaceholder(settings.folder)
+				.setValue(settings.eventFolder)
+				.onChange(async (value) => {
+					settings.eventFolder = cleanFolder(value);
+					await this.plugin.saveSettings();
+				}),
+		);
+	}
+
+	private eventNameRow(s: Setting): void {
+		const settings = this.plugin.settings;
+		s.addText((text) =>
+			text
+				.setPlaceholder(DEFAULT_SETTINGS.eventName)
+				.setValue(settings.eventName)
+				.onChange(async (value) => {
+					settings.eventName = cleanEventName(value);
+					await this.plugin.saveSettings();
+				}),
 		);
 	}
 
