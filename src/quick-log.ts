@@ -28,6 +28,8 @@ export class QuickLogModal extends Modal {
 	private draft = "";
 	/** True while a note is being saved, so a second press cannot add it twice. */
 	private savingNote = false;
+	/** A tile was tapped since the last registration of this day. */
+	private dirty = false;
 
 	constructor(
 		app: App,
@@ -42,13 +44,40 @@ export class QuickLogModal extends Modal {
 		this.load();
 	}
 
+	/** Closing (Done, Escape, the cross) registers what changed and any typed text; nothing is lost. */
 	onClose(): void {
+		void this.register(this.date);
 		this.contentEl.empty();
 	}
 
 	private load(): void {
 		this.day = this.plugin.readDay(this.date);
 		this.render();
+	}
+
+	/**
+	 * Writes one Activity bubble for `date` when the day changed since the last
+	 * registration or text was typed. Queued in the plugin, so it completes after
+	 * the modal is gone. A failed save keeps the text in the field.
+	 */
+	private async register(date: string): Promise<boolean> {
+		const text = this.draft.trim();
+		if (this.savingNote) return false;
+		if (!text && !this.dirty) return true;
+		this.savingNote = true;
+		this.dirty = false;
+		try {
+			await this.plugin.addRegistration(date, text);
+			if (date === this.date) this.draft = "";
+			return true;
+		} catch (error) {
+			console.error("Headache diary: could not save the registration", error);
+			if (date === this.date) this.dirty = true;
+			new Notice(`Could not save the note for ${date}. ${text ? `Your text: ${text}` : "The choices are saved; the log entry is not."}`, 0);
+			return false;
+		} finally {
+			this.savingNote = false;
+		}
 	}
 
 	private render(): void {
@@ -165,11 +194,15 @@ export class QuickLogModal extends Modal {
 	private move(days: number): void {
 		const target = shiftDate(this.date, days);
 		if (target > dateKey(new Date())) return;
+		void this.register(this.date);
+		this.draft = "";
+		this.dirty = false;
 		this.date = target;
 		this.load();
 	}
 
 	private save(date: string, change: (fm: Frontmatter) => void): void {
+		this.dirty = true;
 		void this.persist(date, change);
 	}
 
@@ -200,31 +233,26 @@ export class QuickLogModal extends Modal {
 			.catch(() => list.createDiv({ cls: "hd-muted", text: "The notes of this day could not be read." }));
 		const field = parent.createEl("textarea", {
 			cls: "hd-note-input",
-			attr: { rows: "2", placeholder: "What happened? (time and pain are added)", "aria-label": "New note" },
+			attr: {
+				rows: "2",
+				placeholder: "What happened? Enter saves, Shift+Enter adds a line",
+				"aria-label": "New note",
+			},
 		});
 		field.value = this.draft;
 		field.addEventListener("input", () => (this.draft = field.value));
-		const add = parent.createEl("button", { cls: "hd-note-add", text: "Add note" });
+		const add = parent.createEl("button", { cls: "hd-note-add", text: "Save" });
 		const submit = async () => {
-			const text = field.value.trim();
-			if (!text || this.savingNote) return;
-			this.savingNote = true;
+			this.draft = field.value;
 			add.disabled = true;
-			try {
-				await this.plugin.addDayNote(date, text);
-				this.draft = "";
-				this.savingNote = false;
-				if (date === this.date) this.render();
-			} catch (error) {
-				console.error("Headache diary: could not add the note", error);
-				new Notice(`Could not add the note to ${date}. Your text is kept.`);
-				this.savingNote = false;
-				add.disabled = false;
-			}
+			const saved = await this.register(date);
+			if (saved && date === this.date) this.render();
+			else add.disabled = false;
 		};
 		add.addEventListener("click", () => void submit());
 		field.addEventListener("keydown", (event) => {
-			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+			// Enter saves; Shift+Enter is a new line; Enter while composing (IME) is left alone.
+			if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
 				event.preventDefault();
 				void submit();
 			}
@@ -251,5 +279,5 @@ function triggerIcon(name: string): string {
 export function renderNote(parent: HTMLElement, note: DayNote): void {
 	const row = parent.createDiv({ cls: "hd-note" });
 	row.createSpan({ cls: "hd-note-meta", text: [note.time ?? "Earlier", note.status].filter(Boolean).join(" · ") });
-	row.createSpan({ cls: "hd-note-text", text: note.text });
+	if (note.text) row.createSpan({ cls: "hd-note-text", text: note.text });
 }

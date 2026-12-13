@@ -9,7 +9,7 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 ## What it does
 
 - **Dashboard.** Click the brain icon and see your diary at a glance: a month calendar with a coloured dot per day and the selected day's notes, this month compared with the same days of last month, a month-by-month grid with changes, headache days per month (severe and not severe), headache by weekday, episodes, possible triggers, and a year of dots to compare years.
-- **Notes.** Add a timestamped note to any day; it goes into the day note under *Notes*.
+- **A log per day.** Each time you log, the day note gets a timestamped entry with the pain level, medication, triggers and your note, so a quiet morning and a bad afternoon both stay visible.
 - **Preventive medication.** Record when you start, change or stop a preventive; the dashboard shows what you take now and marks changes in the calendar and the monthly chart.
 - **Quick log.** Four large choices in one colour scheme — 🟢 no pain, 🟠 pain present, 🔴 severe pain, 🔵 tension headache — then your medication and possible triggers. Every tap saves; there is nothing to confirm. Tap a selected choice again to undo it.
 - **One note per day.** `headache-diary/2026-03-14.md`, with the record in its properties. Use them in Bases, search or any other plugin, and they stay readable if you remove this plugin.
@@ -77,17 +77,31 @@ show: months, calendar
 
 Sections: `calendar`, `months`, `grid`, `years`, `stats`, `patterns`, `year`. Without a `show` line you get the whole dashboard, including its header with *Log today*.
 
-## Notes
+## The day's log
 
-In the quick log, type under *Notes* and press **Add note** (or Cmd/Ctrl+Enter). The note is added to the day note with the time and the status at that moment:
+Each time you log, the day note gets one entry under `## Activity`: the time, the day as it stands (pain level, medication, triggers) and what you typed. Taps save the day's properties at once; the entry is written when you press **Enter** or **Save** in the note field, **Done**, or close the quick log. Shift+Enter adds a line. Opening and closing without a change writes nothing, and typed text is never dropped.
 
 ```markdown
-## Notes
+## Activity
 
-- 14:32 · Severe pain — Started behind the left eye
+> [!activity-day|2026-03-14] Saturday 14 March 2026
+
+> [!activity-message|human] Me
+> 🟢 No pain · Medication: none
+>
+> *08:10 · Me · Headache Diary*
+
+> [!activity-message|human] Me
+> 🟠 Pain present · Medication: Rizatriptan · Triggers: Stress
+>
+> Started behind the left eye
+>
+> *14:32 · Me · Headache Diary*
 ```
 
-Adding a note never changes other text in the note. You can also write notes yourself as list items under `## Notes`.
+The entries use the format of [Bubble Vault](https://github.com/viggomeesters/obsidian-bubble-vault). With Bubble Vault they show as chat bubbles, and the heading, callout names, language of the day line and author come from `.bubble-vault/profile.toml`; without it they are ordinary callouts with the author "Me". A link that logs a day (see below) adds an entry too.
+
+Day notes from version 0.1 keep their `## Notes` list and still show in the quick log and dashboard. **Headache Diary: Move day notes to the Activity format** converts them: one entry with the day's properties, with `—` as the time because that time is not known, and one entry per old note with its own time. Notes whose *Notes* section holds anything but a list are left alone and listed in the developer console. Other text in the note stays as it is.
 
 ## Preventive medication
 
@@ -139,8 +153,8 @@ A medication you list with a dose (`Sumatriptan 50mg`) counts as the medication 
 ## Privacy and access
 
 - **Network:** none. The plugin makes no requests and sends nothing anywhere.
-- **Vault access:** to find your day notes, the plugin lists the vault's Markdown files and keeps the ones directly in the diary folder named `YYYY-MM-DD.md`, plus `preventive/` inside it. It reads their properties through Obsidian's metadata cache, and reads a note's text only to show or add *Notes*.
-- **Writes:** only notes in the diary folder (day notes and preventive notes) and, when you ask for it, the overview base. It changes only its own properties and the *Notes* section, also automatically after you change a medication's class, and never deletes a note.
+- **Vault access:** to find your day notes, the plugin lists the vault's Markdown files and keeps the ones directly in the diary folder named `YYYY-MM-DD.md`, plus `preventive/` inside it. It reads their properties through Obsidian's metadata cache, and reads a note's text only to show or add log entries. It reads `.bubble-vault/profile.toml` when it exists, for the format of those entries.
+- **Writes:** only notes in the diary folder (day notes and preventive notes) and, when you ask for it, the overview base. It changes only its own properties, adds entries at the end of the `## Activity` section and, when you run the move command, turns the *Notes* list into entries; also automatically after you change a medication's class, and never deletes a note.
 - **Clipboard, shell, files outside the vault:** not used.
 
 ## Release files

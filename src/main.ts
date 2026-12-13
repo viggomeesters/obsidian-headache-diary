@@ -17,8 +17,6 @@ import {
 	parseUri,
 	type DiarySettings,
 	type Frontmatter,
-	dayStatus,
-	STATUS_INFO,
 	applyExtraProperties,
 } from "./diary.ts";
 import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
@@ -26,7 +24,10 @@ import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
 import { PreventiveModal } from "./preventive-modal.ts";
 import { QuickLogModal } from "./quick-log.ts";
 import { toRecord, type Diary } from "./stats.ts";
-import { addNote, clockTime, noteLine, readNotes, type DayNote } from "./notes.ts";
+import { clockTime, readNotes, type DayNote } from "./notes.ts";
+import { addBubble, DEFAULT_STYLE, PROFILE_PATH, SOURCE, styleFromProfile, type ActivityStyle } from "./activity.ts";
+import { bubbleNotes, registrationText } from "./registration.ts";
+import { migrateDay } from "./migrate.ts";
 import { PREVENTIVE_FOLDER, preventiveNote, toChange, type RegimenChange } from "./preventive.ts";
 import { DiarySettingTab } from "./settings.ts";
 
@@ -37,6 +38,7 @@ export default class HeadacheDiary extends Plugin {
 
 	async onload(): Promise<void> {
 		this.settings = normalizeSettings(await this.loadData());
+		await this.loadStyle();
 
 		this.registerView(DASHBOARD_VIEW, (leaf) => new DashboardView(leaf, this));
 		this.registerMarkdownCodeBlockProcessor("headache-diary", (source, el, ctx) => {
@@ -63,6 +65,11 @@ export default class HeadacheDiary extends Plugin {
 			id: "create-overview",
 			name: "Open overview",
 			callback: () => void this.openOverview(),
+		});
+		this.addCommand({
+			id: "move-notes-to-activity",
+			name: "Move day notes to the Activity format",
+			callback: () => void this.reportMigration(),
 		});
 		this.addCommand({
 			id: "update-medication-classes",
@@ -100,41 +107,112 @@ export default class HeadacheDiary extends Plugin {
 		return diary;
 	}
 
-	/** Notes in the day's Notes section, counted from the metadata cache without reading the file. */
+	/**
+	 * Notes of a day, counted from the metadata cache without reading the file:
+	 * items of an old Notes list, plus bubbles with text beyond the summary line.
+	 * A summary-only bubble spans four lines (title, summary, blank, footer).
+	 */
 	private noteCount(file: TFile): number {
 		const cache = this.app.metadataCache.getFileCache(file);
 		const headings = cache?.headings ?? [];
-		const index = headings.findIndex((h) => h.level === 2 && h.heading.trim() === "Notes");
-		if (index === -1) return 0;
-		const start = headings[index].position.start.line;
-		const next = headings.slice(index + 1).find((h) => h.level <= 2);
-		const end = next ? next.position.start.line : Number.POSITIVE_INFINITY;
+		const range = (name: string): [number, number] | null => {
+			const index = headings.findIndex((h) => h.level === 2 && h.heading.trim() === name);
+			if (index === -1) return null;
+			const next = headings.slice(index + 1).find((h) => h.level <= 2);
+			return [headings[index].position.start.line, next ? next.position.start.line : Number.POSITIVE_INFINITY];
+		};
+		const inside = (r: [number, number] | null, line: number) => r !== null && line > r[0] && line < r[1];
+		const notes = range("Notes");
+		const activity = range(this.style.heading);
 		// Top-level items only (a negative parent), the same rule as readNotes().
-		return (cache?.listItems ?? []).filter((item) => item.parent < 0 && item.position.start.line > start && item.position.start.line < end).length;
+		const items = (cache?.listItems ?? []).filter((item) => item.parent < 0 && inside(notes, item.position.start.line)).length;
+		const bubbles = (cache?.sections ?? []).filter(
+			(s) => s.type === "callout" && inside(activity, s.position.start.line) && s.position.end.line - s.position.start.line >= 5,
+		).length;
+		return items + bubbles;
 	}
 
-	/** The day's notes, oldest first. */
+	/** How bubbles look: the vault's Bubble Vault profile, or Bubble Vault's defaults. */
+	style: ActivityStyle = DEFAULT_STYLE;
+
+	private async loadStyle(): Promise<ActivityStyle> {
+		let toml: string | null = null;
+		try {
+			if (await this.app.vault.adapter.exists(PROFILE_PATH)) toml = await this.app.vault.adapter.read(PROFILE_PATH);
+		} catch (error) {
+			console.error("Headache diary: could not read the Bubble Vault profile", error);
+		}
+		this.style = styleFromProfile(toml);
+		return this.style;
+	}
+
+	/** The day's notes and registrations, oldest first: an old Notes list, then the Activity bubbles. */
 	async readDayNotes(date: string): Promise<DayNote[]> {
 		const file = this.dayFile(date);
-		return file ? readNotes(await this.app.vault.cachedRead(file)) : [];
+		if (!file) return [];
+		const content = await this.app.vault.cachedRead(file);
+		return [...readNotes(content), ...bubbleNotes(this.style, content, date)];
 	}
 
-	/** Adds a timestamped note to the day, with its status at this moment. Other text stays as it is. */
-	addDayNote(date: string, text: string): Promise<void> {
+	/**
+	 * Adds a registration to the day: one Activity bubble with the time, the
+	 * day as it stands in the file (pain, medication, triggers) and the note.
+	 * Other text stays as it is.
+	 */
+	addRegistration(date: string, note: string, source = SOURCE): Promise<void> {
 		const run = this.writes.then(async () => {
+			const style = await this.loadStyle();
 			const file = this.dayFile(date) ?? (await this.createDay(date));
-			const time = clockTime(new Date());
+			const now = new Date();
 			await this.app.vault.process(file, (content) => {
-				// The status as written in this very file, not a cache that may lag a tap just before.
+				// The day as written in this very file, not a cache that may lag a tap just before.
 				const info = getFrontMatterInfo(content);
 				const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
 				const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
-				const status = dayStatus(fm);
-				return addNote(content, noteLine(time, status === "unknown" ? null : STATUS_INFO[status].label, text));
+				return addBubble(style, content, { date: dateKey(now), time: clockTime(now), text: registrationText(fm, note), source });
 			});
 		});
 		this.writes = run.catch(() => undefined);
 		return run;
+	}
+
+	/** Moves every day note to the Activity format; returns how many changed and which were left alone. */
+	migrateAll(): Promise<{ changed: number; skipped: string[] }> {
+		const run = this.writes.then(async () => {
+			const style = await this.loadStyle();
+			const folder = normalizePath(this.settings.folder);
+			const days = this.app.vault.getMarkdownFiles().filter((f) => f.parent?.path === folder && isDateKey(f.basename));
+			let changed = 0;
+			const skipped: string[] = [];
+			for (const file of days) {
+				let reason = "";
+				await this.app.vault.process(file, (content) => {
+					const info = getFrontMatterInfo(content);
+					const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
+					const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
+					const result = migrateDay(style, content, file.basename, fm);
+					if (result.kind === "done") return result.content;
+					reason = result.reason;
+					return content;
+				});
+				if (!reason) changed++;
+				else if (reason !== "already has Activity") skipped.push(`${file.basename}: ${reason}`);
+			}
+			return { changed, skipped };
+		});
+		this.writes = run.catch(() => undefined);
+		return run;
+	}
+
+	private async reportMigration(): Promise<void> {
+		try {
+			const { changed, skipped } = await this.migrateAll();
+			if (skipped.length) console.warn("Headache diary: day notes left as they were", skipped);
+			new Notice(`Moved ${changed} day notes to Activity.${skipped.length ? ` ${skipped.length} left as they were; see the console.` : ""}`);
+		} catch (error) {
+			console.error("Headache diary: could not move every day note", error);
+			new Notice("Headache diary: could not move every day note. Notes already moved stay moved.");
+		}
 	}
 
 	private preventiveFolder(): string {
@@ -369,6 +447,7 @@ export default class HeadacheDiary extends Plugin {
 			await this.updateDay(result.log.date, (fm) =>
 				applyUriLog(fm, result.log),
 			);
+			await this.addRegistration(result.log.date, "", `${SOURCE} link`);
 			new Notice(
 				`Logged for ${result.log.date}: ${describeUriLog(result.log)}`,
 			);
