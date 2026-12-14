@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-14
+
+### Fixed
+
+- The settings tab's redraw guard is now written so the community review recognises it: `requireApiVersion("1.13.0")` with the version as a literal. Nothing changes in use (#38).
+
 ## [0.1.2] - 2026-12-13
 
 ### Fixed
