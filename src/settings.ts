@@ -19,9 +19,6 @@ import {
 import type HeadacheDiary from "./main.ts";
 import { cleanEventName } from "./events.ts";
 
-/** Obsidian draws a tab from getSettingDefinitions() from this version on. */
-const DECLARATIVE = "1.13.0";
-
 const LAYOUT_DESC =
 	"Plain notes are YYYY-MM-DD.md in the folder above. Bubble Vault events are one package per day (YYYYMMDD-headache-day) with Back, Finder, owner and status. Automatic uses events when the vault has a Bubble Vault profile. Existing notes move only with the command Move day notes into Bubble Vault events.";
 const EVENT_FOLDER_DESC = "Where day events go, usually the dossier the diary belongs to. Empty: the folder above.";
@@ -183,9 +180,17 @@ export class DiarySettingTab extends PluginSettingTab {
 		}
 	}
 
+	/**
+	 * Obsidian draws a tab from getSettingDefinitions() from 1.13.0 on. The
+	 * version stays a string literal here: the community review only accepts
+	 * that form as a guard for update().
+	 */
 	private redraw(): void {
-		if (requireApiVersion(DECLARATIVE)) this.update();
-		else this.display();
+		if (requireApiVersion("1.13.0")) {
+			this.update();
+		} else {
+			this.display();
+		}
 	}
 
 	private folderRow(s: Setting): void {
