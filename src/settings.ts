@@ -99,8 +99,13 @@ export class DiarySettingTab extends PluginSettingTab {
 		];
 	}
 
-	/** Before Obsidian 1.13 only. */
+	/** Before Obsidian 1.13 only: Obsidian calls this to draw the tab when it opens. */
 	display(): void {
+		this.draw();
+	}
+
+	/** The whole tab, row by row, for Obsidian before 1.13. */
+	private draw(): void {
 		this.shownClasses ||= this.classMap();
 		const el = this.containerEl;
 		el.empty();
@@ -183,13 +188,15 @@ export class DiarySettingTab extends PluginSettingTab {
 	/**
 	 * Obsidian draws a tab from getSettingDefinitions() from 1.13.0 on. The
 	 * version stays a string literal here: the community review only accepts
-	 * that form as a guard for update().
+	 * that form as a guard for update(). Older versions are redrawn with
+	 * draw(): display() is deprecated since 1.13.0, so the plugin only
+	 * implements it for Obsidian to call and never calls it itself.
 	 */
 	private redraw(): void {
 		if (requireApiVersion("1.13.0")) {
 			this.update();
 		} else {
-			this.display();
+			this.draw();
 		}
 	}
 

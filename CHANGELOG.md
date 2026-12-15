@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-15
+
+### Fixed
+
+- The settings tab no longer calls the deprecated `display()` to redraw itself on Obsidian before 1.13, which the community review flagged; it draws the same rows through its own method. Nothing changes in use (#42).
+
 ## [0.1.3] - 2026-12-14
 
 ### Fixed
