@@ -4,7 +4,7 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 
 ![The dashboard in a dark theme: month calendar with a coloured dot per day, the selected day, month cards and the month-by-month grid](docs/images/dashboard-dark.png)
 
-> Version 0.1.2. Tested on desktop (macOS) and on a phone (0.1.1); 0.1.2 adds the day log as Activity entries, tested on desktop. A doctor export is next. Screenshots use made-up data.
+> In the [Obsidian community directory](https://community.obsidian.md/plugins/headache-diary). Tested on desktop (macOS); the phone layout was last tested at 0.1.1. A doctor export is next; changes are in the [changelog](CHANGELOG.md). Screenshots use made-up data.
 
 ## What it does
 
@@ -19,6 +19,10 @@ A quick, private headache and migraine diary for Obsidian. Log a day in a few ta
 - **Private.** No network access, no telemetry. Your diary never leaves your vault (see *Privacy and access* below).
 
 Headache Diary is a record-keeping tool. It does not diagnose and gives no medical advice.
+
+## Install
+
+In Obsidian, open **Settings → Community plugins** (turn community plugins on if they are off), choose **Browse**, search for **Headache Diary**, then **Install** and **Enable**. Updates arrive through Obsidian. The plugin's page: [community.obsidian.md/plugins/headache-diary](https://community.obsidian.md/plugins/headache-diary).
 
 ## Use
 
