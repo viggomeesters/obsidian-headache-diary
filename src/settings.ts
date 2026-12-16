@@ -20,8 +20,8 @@ import type HeadacheDiary from "./main.ts";
 import { cleanEventName } from "./events.ts";
 
 const LAYOUT_DESC =
-	"Plain notes are YYYY-MM-DD.md in the folder above. Bubble Vault events are one package per day (YYYYMMDD-headache-day) with Back, Finder, owner and status. Automatic uses events when the vault has a Bubble Vault profile. Existing notes move only with the command Move day notes into Bubble Vault events.";
-const EVENT_FOLDER_DESC = "Where day events go, usually the dossier the diary belongs to. Empty: the folder above.";
+	"Plain notes are YYYY-MM-DD.md in the folder above. Bubble Vault events are one package per day (YYYYMMDD-headache-day) in a dossier, made by Bubble Vault when it is installed. Automatic uses events when Bubble Vault is installed or the vault has a Bubble Vault profile. Existing notes move only with the command Move day notes into Bubble Vault events.";
+const EVENT_FOLDER_DESC = "The dossier the day events go in. Empty: with Bubble Vault installed, the first day makes a Headache diary dossier and fills it in here; without it, the folder above.";
 const EVENT_NAME_DESC = "The name after the date: 20261213-headache-day. Lowercase letters, digits and dashes.";
 const FOLDER_DESC =
 	"Each day is one note in this folder, named YYYY-MM-DD. Existing notes are not moved when you change it.";
@@ -91,7 +91,7 @@ export class DiarySettingTab extends PluginSettingTab {
 				heading: "Vault",
 				items: [
 					{ name: "Properties for diary notes", desc: PROPS_DESC, render: (s) => this.propertiesRow(s) },
-					{ name: "Day notes", desc: LAYOUT_DESC, render: (s) => this.layoutRow(s) },
+					{ name: "Note format", desc: LAYOUT_DESC, render: (s) => this.layoutRow(s) },
 					{ name: "Event folder", desc: EVENT_FOLDER_DESC, render: (s) => this.eventFolderRow(s) },
 					{ name: "Event name", desc: EVENT_NAME_DESC, render: (s) => this.eventNameRow(s) },
 				],
@@ -123,7 +123,7 @@ export class DiarySettingTab extends PluginSettingTab {
 		this.propertiesRow(
 			new Setting(el).setName("Properties for diary notes").setDesc(PROPS_DESC),
 		);
-		this.layoutRow(new Setting(el).setName("Day notes").setDesc(LAYOUT_DESC));
+		this.layoutRow(new Setting(el).setName("Note format").setDesc(LAYOUT_DESC));
 		this.eventFolderRow(new Setting(el).setName("Event folder").setDesc(EVENT_FOLDER_DESC));
 		this.eventNameRow(new Setting(el).setName("Event name").setDesc(EVENT_NAME_DESC));
 	}
@@ -132,7 +132,7 @@ export class DiarySettingTab extends PluginSettingTab {
 		const settings = this.plugin.settings;
 		s.addDropdown((dropdown) =>
 			dropdown
-				.addOptions({ auto: "Automatic", plain: "Plain notes", events: "Bubble Vault events" })
+				.addOptions({ auto: "Automatic", plain: "Plain notes", events: "Bubble Vault" })
 				.setValue(settings.layout)
 				.onChange(async (value) => {
 					settings.layout = DAY_LAYOUTS.find((l) => l === value) ?? "auto";
