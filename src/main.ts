@@ -42,8 +42,16 @@ import {
 } from "./events.ts";
 import { PREVENTIVE_FOLDER, preventiveNote, toChange, type RegimenChange } from "./preventive.ts";
 import { DiarySettingTab } from "./settings.ts";
+import { type BubbleVaultApi, dayRequest, isWikiNote, usableApi, WIKI_TITLE } from "./bubblevault.ts";
 
 export const URI_ACTION = "headache-diary";
+
+/** The properties of a note's text; empty when it has none or they do not parse to an object. */
+function frontmatterOf(content: string): Frontmatter {
+	const info = getFrontMatterInfo(content);
+	const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
+	return parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
+}
 
 export default class HeadacheDiary extends Plugin {
 	settings: DiarySettings = normalizeSettings(undefined);
@@ -122,14 +130,45 @@ export default class HeadacheDiary extends Plugin {
 		return diary;
 	}
 
-	/** True when new days are Bubble Vault events: chosen, or automatic in a vault with a Bubble Vault profile. */
+	/** Bubble Vault's plugin API when Bubble Vault is installed and enabled, else null. */
+	bubbleVault(): BubbleVaultApi | null {
+		// `app.plugins` is not in the typed API; Bubble Vault documents `getPlugin("bubble-vault").api`.
+		const plugins = (this.app as unknown as { plugins?: { getPlugin?: (id: string) => unknown } }).plugins;
+		return usableApi(plugins?.getPlugin?.("bubble-vault"));
+	}
+
+	/**
+	 * The API to make day events with: Bubble Vault's, unless the event folder is
+	 * empty while the diary folder already holds day events. Those users keep the
+	 * plugin's own writer until they choose a dossier, so their days stay together.
+	 */
+	private eventApi(): BubbleVaultApi | null {
+		const api = this.bubbleVault();
+		if (!api || this.settings.eventFolder.trim()) return api;
+		const folder = normalizePath(this.settings.folder);
+		const legacy = this.app.vault
+			.getMarkdownFiles()
+			.some((f) => eventDate(folder, this.settings.eventName, f.path) !== null);
+		return legacy ? null : api;
+	}
+
+	/** True when new days are Bubble Vault events: chosen, or automatic with Bubble Vault installed or a Bubble Vault profile in the vault. */
 	usesEvents(): boolean {
-		return this.settings.layout === "events" || (this.settings.layout === "auto" && this.style.profile);
+		return (
+			this.settings.layout === "events" ||
+			(this.settings.layout === "auto" && (this.bubbleVault() !== null || this.style.profile))
+		);
 	}
 
 	/** The folder that holds the day events. */
 	eventFolder(): string {
 		return normalizePath(this.settings.eventFolder || this.settings.folder);
+	}
+
+	/** True when `path` is a day event, in the event folder or (made before it was set) the diary folder. */
+	isEvent(path: string): boolean {
+		const date = this.dateOf(path);
+		return date !== null && !(path.endsWith(`/${date}.md`) || path === `${date}.md`);
 	}
 
 	/** The date of a day note at `path`, plain or event, or null. */
@@ -139,7 +178,11 @@ export default class HeadacheDiary extends Plugin {
 		const parent = slash === -1 ? "" : path.slice(0, slash);
 		const name = path.slice(slash + 1).replace(/\.md$/, "");
 		if (parent === (folder === "/" ? "" : folder) && path.endsWith(".md") && isDateKey(name)) return name;
-		return eventDate(this.eventFolder(), this.settings.eventName, path);
+		// Events made before the event folder was set stay in the diary folder.
+		return (
+			eventDate(this.eventFolder(), this.settings.eventName, path) ??
+			(this.eventFolder() !== folder ? eventDate(folder, this.settings.eventName, path) : null)
+		);
 	}
 
 	/** Every day note by date; when a day has both forms, the event wins. */
@@ -244,15 +287,27 @@ export default class HeadacheDiary extends Plugin {
 			const style = await this.loadStyle();
 			const file = this.dayFile(date) ?? (await this.createDay(date));
 			const now = new Date();
-			await this.app.vault.process(file, (content) => {
-				// The day as written in this very file, not a cache that may lag a tap just before.
-				const info = getFrontMatterInfo(content);
-				const parsed: unknown = info.exists ? parseYaml(info.frontmatter) : null;
-				const fm: Frontmatter = parsed && typeof parsed === "object" ? { ...(parsed as Frontmatter) } : {};
-				return addBubble(style, content, { date: dateKey(now), time: clockTime(now), text: registrationText(fm, note), source });
-			});
+			const api = this.bubbleVault();
+			let added = false;
+			if (api && eventDate(this.eventFolder(), this.settings.eventName, file.path) !== null) {
+				try {
+					const fm = frontmatterOf(await this.app.vault.read(file));
+					await api.addBubble({ note: file.path, text: registrationText(fm, note), at: `${dateKey(now)}T${clockTime(now)}`, source });
+					added = true;
+				} catch (error) {
+					// The entry is never lost: it is written the plugin's own way instead.
+					console.error("Headache diary: Bubble Vault could not add the entry", error);
+				}
+			}
+			if (!added) {
+				await this.app.vault.process(file, (content) => {
+					// The day as written in this very file, not a cache that may lag a tap just before.
+					const fm = frontmatterOf(content);
+					return addBubble(style, content, { date: dateKey(now), time: clockTime(now), text: registrationText(fm, note), source });
+				});
+			}
 			// A typed note has to go into the dossier wiki: the day event is open again.
-			if (note.trim() && eventDate(this.eventFolder(), this.settings.eventName, file.path))
+			if (note.trim() && this.isEvent(file.path))
 				await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => markPending(fm));
 		});
 		this.writes = run.catch(() => undefined);
@@ -386,7 +441,11 @@ export default class HeadacheDiary extends Plugin {
 
 	/** The note for `date`, or null when the day has not been logged. */
 	dayFile(date: string): TFile | null {
-		for (const path of [eventPath(this.eventFolder(), date, this.settings.eventName), dayPath(this.settings.folder, date)]) {
+		const paths = [eventPath(this.eventFolder(), date, this.settings.eventName), dayPath(this.settings.folder, date)];
+		// Events made before the event folder was set stay in the diary folder.
+		if (this.eventFolder() !== normalizePath(this.settings.folder))
+			paths.push(eventPath(this.settings.folder, date, this.settings.eventName));
+		for (const path of paths) {
 			const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
 			if (file instanceof TFile) return file;
 		}
@@ -430,6 +489,9 @@ export default class HeadacheDiary extends Plugin {
 		let file = this.app.vault.getAbstractFileByPath(path);
 		if (!file) {
 			try {
+				// The overview filters on the event folder: settle the dossier first.
+				const api = this.usesEvents() ? this.eventApi() : null;
+				if (api) await this.eventWiki(api);
 				await this.ensureFolder();
 				file = await this.app.vault.create(path, overviewBase(normalizePath(this.settings.folder), this.usesEvents() ? { folder: this.eventFolder(), name: this.settings.eventName } : undefined));
 				new Notice(`Created ${path}`);
@@ -506,7 +568,19 @@ export default class HeadacheDiary extends Plugin {
 	}
 
 	private async createDay(date: string): Promise<TFile> {
-		if (this.usesEvents()) return this.createEvent(date);
+		if (this.usesEvents()) {
+			const api = this.eventApi();
+			if (api) {
+				try {
+					return await this.createApiEvent(api, date);
+				} catch (error) {
+					// The day is never lost: it is written the plugin's own way instead.
+					console.error("Headache diary: Bubble Vault could not make the day event", error);
+					new Notice(`Headache diary: Bubble Vault could not make the day event (${error instanceof Error ? error.message : String(error)}). Written without it.`);
+				}
+			}
+			return this.createEvent(date);
+		}
 		await this.ensureFolder();
 		try {
 			return await this.app.vault.create(normalizePath(dayPath(this.settings.folder, date)), `---\ndate: ${date}\n---\n`);
@@ -541,6 +615,28 @@ export default class HeadacheDiary extends Plugin {
 		if (this.style.eventStatus) return this.style.eventStatus;
 		const has = this.app.vault.getFiles().some((f) => f.name === "vault-event-status.base");
 		return has ? "vault-event-status.base#Wiki status" : "";
+	}
+
+	/** The dossier the day events go in: the event folder, or a new "Headache diary" dossier that becomes the event folder. */
+	private async eventWiki(api: BubbleVaultApi): Promise<string> {
+		if (this.settings.eventFolder.trim()) return this.eventFolder();
+		// A Headache diary dossier made before (another device, an earlier setup) is used again.
+		const known = this.app.vault.getMarkdownFiles().find((f) => isWikiNote(f.path));
+		const note = known ? known.path : await api.createWiki({ title: WIKI_TITLE });
+		this.settings.eventFolder = note.slice(0, note.lastIndexOf("/"));
+		await this.saveSettings();
+		return this.eventFolder();
+	}
+
+	/** A new day as an event package made by Bubble Vault, outside the wiki processing until a note is typed. */
+	private async createApiEvent(api: BubbleVaultApi, date: string): Promise<TFile> {
+		const parent = await this.eventWiki(api);
+		const path = await api.createEvent(
+			dayRequest(date, parent, this.settings.eventName, this.settings.extraProperties, SOURCE),
+		);
+		const file = this.app.vault.getFileByPath(path);
+		if (!file) throw new Error(`${path} was not created`);
+		return file;
 	}
 
 	/** A new day as a Bubble Vault event package, processed until a note is typed. */

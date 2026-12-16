@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Changed
+
+- With Bubble Vault installed, each logged day is an event package made through Bubble Vault's plugin API (Bubble Vault with API 1.x), so it follows the vault's profile exactly; notes and link-logged entries become Activity bubbles through it. Day events go in the dossier of *Event folder*; empty, the first day makes a *Headache diary* dossier (or reuses one) and fills the setting in. Days are marked as needing no wiki processing until a note is typed, so they stay out of Bubble Vault's unprocessed events and AI prompt. The setting *Day notes* is now *Note format* (Automatic, Plain notes, Bubble Vault); Automatic uses events when Bubble Vault is installed or the vault has its profile. A diary whose day events already sit in the diary folder (no *Event folder* set) keeps writing them there until you choose a dossier, so its history stays together. With Bubble Vault installed but no profile, Automatic now means events: earlier plain days stay where they are and are still read. Without Bubble Vault nothing changes (#4).
+
 ## [0.1.4] - 2026-12-15
 
 ### Fixed

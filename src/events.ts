@@ -2,7 +2,9 @@
 // `<folder>/YYYYMMDD-<name>/YYYYMMDD-<name>.md`, with the event frontmatter,
 // title, navigation buttons and owner block that Bubble Vault writes for a new
 // event (crates/bubble-vault-core/src/template.rs), so `bvault check` has no
-// findings and the note looks like every other event in the vault.
+// findings and the note looks like every other event in the vault. Used when
+// Bubble Vault itself is not installed (or its API refuses): with it, the
+// days are made through its plugin API (bubblevault.ts).
 import { type ActivityStyle, SOURCE } from "./activity.ts";
 import { cleanFolder, type Frontmatter } from "./diary.ts";
 
