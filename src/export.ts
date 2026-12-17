@@ -60,7 +60,7 @@ export function checkPeriod(start: string, end: string, today: string): PeriodCh
 	if (!isDateKey(start)) return { ok: false, message: "Choose a start date." };
 	if (!isDateKey(end)) return { ok: false, message: "Choose an end date." };
 	if (start > end) return { ok: false, message: "The start date is after the end date." };
-	if (start > today) return { ok: false, message: "The period starts in the future." };
+	if (end > today) return { ok: false, message: "Choose an end date up to today." };
 	const days = daysBetween(start, end) + 1;
 	if (days > MAX_EXPORT_DAYS) return { ok: false, message: "Choose a period of at most ten years." };
 	return { ok: true, days };
@@ -117,11 +117,15 @@ export const CSV_COLUMNS = [
  * formula (=, +, -, @) gets a leading apostrophe.
  */
 export function csvCell(value: string): string {
-	const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+	const safe = /^\s*[=+\-@]/.test(value) || /^[\t\r]/.test(value) ? `'${value}` : value;
 	return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
-/** The CSV, one row per day, with CRLF line endings as RFC 4180 asks. */
+/**
+ * The CSV, one row per day, with CRLF line endings as RFC 4180 asks and a
+ * byte order mark so spreadsheets read accented names as UTF-8.
+ * The effect of acute medication is empty on days without medication taken.
+ */
 export function exportCsv(days: ExportDay[]): string {
 	const rows = days.map((day) => [
 		day.date,
@@ -131,10 +135,10 @@ export function exportCsv(days: ExportDay[]): string {
 		day.medicationStatus,
 		day.medication.join("; "),
 		day.classes.join("; "),
-		day.acuteEffect,
+		day.medicationStatus === "taken" ? day.acuteEffect : "",
 		day.triggers.join("; "),
 	]);
-	return [[...CSV_COLUMNS], ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+	return "\ufeff" + [[...CSV_COLUMNS], ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
 
 export interface MonthMedication {
@@ -221,10 +225,15 @@ export function summarize(days: ExportDay[]): ExportSummary {
 		if (day.medicationStatus === "taken") month.medication++;
 		for (const cls of day.classes) month.byClass[cls]++;
 
-		for (const name of new Set(day.triggers.map((t) => t.trim()))) {
-			const entry = triggers.get(name.toLowerCase()) ?? { name, days: 0 };
+		const seen = new Set<string>();
+		for (const raw of day.triggers) {
+			const name = raw.trim();
+			const key = name.toLowerCase();
+			if (seen.has(key)) continue;
+			seen.add(key);
+			const entry = triggers.get(key) ?? { name, days: 0 };
 			entry.days++;
-			triggers.set(name.toLowerCase(), entry);
+			triggers.set(key, entry);
 		}
 		if (day.medicationStatus === "taken") effects.set(day.acuteEffect, (effects.get(day.acuteEffect) ?? 0) + 1);
 	}
@@ -237,9 +246,12 @@ export function summarize(days: ExportDay[]): ExportSummary {
 	return summary;
 }
 
-/** Text for a Markdown table cell. */
+/**
+ * Text for a Markdown table cell: escaped so names never become tags, links,
+ * embeds or formatting in a file meant to be shared.
+ */
 function cell(value: string): string {
-	return value.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ") || "—";
+	return value.replace(/\s*[\r\n]+\s*/g, " ").replace(/[\\|[\]#!*_`<>~=$%^]/g, "\\$&") || "—";
 }
 
 function table(head: string[], rows: string[][]): string[] {
@@ -253,9 +265,11 @@ function table(head: string[], rows: string[][]): string[] {
 const effectLabel = (value: string): string => ACUTE_EFFECT_LABELS[value] ?? value;
 
 /** The Markdown summary: counts, medication days per class and month, and the days one by one. */
-export function exportMarkdown(days: ExportDay[], created: string, csvName: string): string {
+export function exportMarkdown(days: ExportDay[], created: string, csvName: string, extra: Record<string, string> = {}): string {
 	const s = summarize(days);
+	const props = Object.entries(extra).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
 	const lines: string[] = [
+		...(props.length ? ["---", ...props, "---", ""] : []),
 		`# Headache diary ${s.start} to ${s.end}`,
 		"",
 		`Exported on ${created} from the Headache Diary plugin. One row per day is in [[${csvName}]].`,

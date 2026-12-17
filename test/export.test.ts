@@ -57,6 +57,9 @@ test("a period is checked before anything is written", () => {
 	assert.equal(checkPeriod("2026-02-30", "2026-03-01", "2026-12-17").ok, false);
 	assert.equal(checkPeriod("", "2026-03-01", "2026-12-17").ok, false);
 	assert.equal(checkPeriod("2027-01-01", "2027-01-31", "2026-12-17").ok, false);
+	// Days that have not happened yet would read as "not logged".
+	assert.equal(checkPeriod("2026-12-01", "2026-12-31", "2026-12-17").ok, false);
+	assert.deepEqual(checkPeriod("2026-12-01", "2026-12-17", "2026-12-17"), { ok: true, days: 17 });
 	assert.equal(checkPeriod("2000-01-01", "2026-12-17", "2026-12-17").ok, false);
 });
 
@@ -97,6 +100,9 @@ test("triggers count days, case-insensitively, most frequent first", () => {
 		}),
 	);
 	assert.deepEqual(s.triggers, [["Sleep", 2], ["Stress", 1]]);
+	// The same trigger twice on one day, in two spellings, is one day.
+	const once = summarize(days("2026-05-01", "2026-05-01", { "2026-05-01": { pain: "mild", triggers: ["Sleep", "sleep "] } }));
+	assert.deepEqual(once.triggers, [["Sleep", 1]]);
 });
 
 test("the CSV has one row per day, with unknown days spelled out", () => {
@@ -108,10 +114,10 @@ test("the CSV has one row per day, with unknown days spelled out", () => {
 	);
 	const lines = csv.split("\r\n");
 	assert.equal(lines.length, 5); // header, three days, empty after the last line ending
-	assert.equal(lines[0], "date,logged,status,pain,medication_status,medication,medication_classes,acute_effect,triggers");
+	assert.equal(lines[0], "\ufeffdate,logged,status,pain,medication_status,medication,medication_classes,acute_effect,triggers");
 	assert.equal(lines[1], "2026-06-01,yes,Severe pain,severe,taken,Sumatriptan,triptan,stayed-away,Sleep; Food");
-	assert.equal(lines[2], "2026-06-02,yes,No pain,none,none,,,unknown,");
-	assert.equal(lines[3], "2026-06-03,no,Not logged,unknown,unknown,,,unknown,");
+	assert.equal(lines[2], "2026-06-02,yes,No pain,none,none,,,,");
+	assert.equal(lines[3], "2026-06-03,no,Not logged,unknown,unknown,,,,");
 	assert.equal(lines[4], "");
 });
 
@@ -121,13 +127,14 @@ test("CSV cells are quoted and never run as spreadsheet formulas", () => {
 	assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
 	assert.equal(csvCell("+1"), "'+1");
 	assert.equal(csvCell("@x"), "'@x");
+	assert.equal(csvCell(" =1+1"), "' =1+1");
 	assert.equal(csvCell("line\nbreak"), '"line\nbreak"');
 });
 
 test("the Markdown summary states unknown days, ICHD-3 reference and no advice", () => {
 	const md = exportMarkdown(
 		days("2026-07-01", "2026-07-03", {
-			"2026-07-01": { pain: "severe", medication: ["Sumatriptan | 50mg"], triggers: ["Sleep"] },
+			"2026-07-01": { pain: "severe", medication: ["Sumatriptan | 50mg"], triggers: ["Sleep", "#work", "![[Private]]"] },
 		}),
 		"2026-12-17",
 		"headache-diary-2026-07-01-to-2026-07-03.csv",
@@ -140,15 +147,23 @@ test("the Markdown summary states unknown days, ICHD-3 reference and no advice",
 	assert.match(md, /triptans on 10 or more days a month/);
 	assert.match(md, /simple pain relievers on 15 or more days a month/);
 	assert.match(md, /no diagnosis and gives no advice/);
-	assert.match(md, /\| 2026-07-01 \| Severe pain \| Sumatriptan \\\| 50mg \| Unknown \| Sleep \|/);
+	assert.match(md, /\| 2026-07-01 \| Severe pain \| Sumatriptan \\\| 50mg \| Unknown \| Sleep, \\#work, \\!\\\[\\\[Private\\\]\\\] \|/);
+	assert.doesNotMatch(md, /(^|[^\\])!\[\[/m);
+	assert.doesNotMatch(md, /^---/);
 	assert.match(md, /\| 2026-07-02 \| Not logged \| Unknown \| — \| — \|/);
 	assert.doesNotMatch(md, /\| 2026-07-02 \| No pain/);
+});
+
+test("the summary note gets the vault's extra properties", () => {
+	const md = exportMarkdown(days("2026-07-01", "2026-07-01", {}), "2026-12-17", "x.csv", { type: "export", category: "health" });
+	assert.ok(md.startsWith('---\ntype: "export"\ncategory: "health"\n---\n\n# Headache diary'));
 });
 
 test("an export never overwrites: a taken name gets the next number", () => {
 	const base = exportBase("headache-diary", "2026-01-01", "2026-03-31");
 	assert.equal(base, "headache-diary/exports/headache-diary-2026-01-01-to-2026-03-31");
 	assert.equal(freeBase(base, () => false), base);
+	assert.equal(exportBase("", "2026-01-01", "2026-01-31"), "exports/headache-diary-2026-01-01-to-2026-01-31");
 	const taken = new Set([`${base}.md`, `${base} 2.csv`]);
 	assert.equal(freeBase(base, (p) => taken.has(p)), `${base} 3`);
 });

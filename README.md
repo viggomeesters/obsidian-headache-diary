@@ -120,7 +120,7 @@ Run **Headache Diary: Record a preventive medication change** (or the pill bottl
 Run **Headache Diary: Export diary for a period** and choose the first and last day (the last three months by default). The plugin writes two new files to `headache-diary/exports/` and opens the summary:
 
 - `headache-diary-<from>-to-<to>.md`: days logged and not logged, pain-free, headache and severe days, medication days per class and per month with the ICHD-3 reference (triptans on 10 or more days a month, simple pain relievers on 15 or more) as neutral information, triggers, and the days one by one.
-- `headache-diary-<from>-to-<to>.csv`: one row per day with the date, whether it was logged, status, pain, medication status, medication, medication classes, the effect of acute medication (`acute_effect`) and triggers.
+- `headache-diary-<from>-to-<to>.csv`: one row per day with the date, whether it was logged, status, pain, medication status, medication, medication classes, the effect of acute medication (the property `acute_effect`, which you add by hand: `stayed-away`, `came-back` or `did-not-ease`; empty on days without medication) and triggers. The file is UTF-8 with a byte order mark and comma-separated; with a Dutch or other comma-decimal locale, import it in your spreadsheet rather than double-clicking it.
 
 A day without a pain entry is exported as *not logged*, never as a day without pain; a day without a medication entry is *unknown*, never "no medication". Medication counts days, not doses. The export makes no diagnosis and gives no advice. It never overwrites a file: a second export of the same period gets a number (`… 2.md`).
 

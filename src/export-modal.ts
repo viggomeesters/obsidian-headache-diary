@@ -7,6 +7,7 @@ import type HeadacheDiary from "./main.ts";
 export class ExportModal extends Modal {
 	private end = dateKey(new Date());
 	private start = shiftDate(this.end, -89);
+	private busy = false;
 
 	constructor(
 		app: App,
@@ -34,7 +35,17 @@ export class ExportModal extends Modal {
 			button
 				.setButtonText("Export")
 				.setCta()
-				.onClick(() => void this.export()),
+				.onClick(async () => {
+					if (this.busy) return;
+					this.busy = true;
+					button.setDisabled(true);
+					try {
+						await this.export();
+					} finally {
+						this.busy = false;
+						button.setDisabled(false);
+					}
+				}),
 		);
 	}
 

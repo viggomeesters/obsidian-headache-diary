@@ -162,7 +162,7 @@ export default class HeadacheDiary extends Plugin {
 		}
 		const csvName = `${base.slice(base.lastIndexOf("/") + 1)}.csv`;
 		await this.app.vault.create(`${base}.csv`, exportCsv(days));
-		const summary = await this.app.vault.create(`${base}.md`, exportMarkdown(days, dateKey(new Date()), csvName));
+		const summary = await this.app.vault.create(`${base}.md`, exportMarkdown(days, dateKey(new Date()), csvName, this.settings.extraProperties));
 		await this.app.workspace.getLeaf("tab").openFile(summary);
 		return summary.path;
 	}
