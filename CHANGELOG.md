@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
 ### Added
 
 - **Export diary for a period** writes a Markdown summary and a CSV with one row per day for a doctor visit, as new files in the diary's `exports` folder. Days without a pain entry are exported as not logged, never as pain-free; medication counts days per class and month, with the ICHD-3 reference thresholds as neutral information. It never overwrites a file (#51).
