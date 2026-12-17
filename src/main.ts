@@ -23,6 +23,8 @@ import {
 import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
 import { PreventiveModal } from "./preventive-modal.ts";
+import { ExportModal } from "./export-modal.ts";
+import { exportBase, exportCsv, exportDays, exportMarkdown, freeBase } from "./export.ts";
 import { QuickLogModal } from "./quick-log.ts";
 import { toRecord, type Diary } from "./stats.ts";
 import { clockTime, readNotes, type DayNote } from "./notes.ts";
@@ -69,6 +71,11 @@ export default class HeadacheDiary extends Plugin {
 			id: "preventive-change",
 			name: "Record a preventive medication change",
 			callback: () => this.openPreventive(),
+		});
+		this.addCommand({
+			id: "export-period",
+			name: "Export diary for a period",
+			callback: () => new ExportModal(this.app, this).open(),
 		});
 		this.addCommand({
 			id: "open-dashboard",
@@ -128,6 +135,36 @@ export default class HeadacheDiary extends Plugin {
 			diary.set(date, toRecord(date, fm, this.settings.medications, this.noteCount(file)));
 		}
 		return diary;
+	}
+
+	/**
+	 * Writes the export of a period as two new files, a Markdown summary and a
+	 * CSV, and opens the summary. Never overwrites: a taken name gets a number.
+	 * Returns the path of the summary.
+	 */
+	async exportPeriod(start: string, end: string): Promise<string> {
+		const notes = new Map<string, Frontmatter>();
+		for (const [date, file] of this.dayFiles()) {
+			if (date < start || date > end) continue;
+			notes.set(date, { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) });
+		}
+		const days = exportDays(start, end, notes, this.settings.medications);
+		const base = freeBase(normalizePath(exportBase(this.settings.folder, start, end)), (path) => this.app.vault.getAbstractFileByPath(path) !== null);
+		const folder = base.slice(0, base.lastIndexOf("/"));
+		await this.ensureFolder();
+		if (folder && !this.app.vault.getAbstractFileByPath(folder)) {
+			try {
+				await this.app.vault.createFolder(folder);
+			} catch (error) {
+				// Created meanwhile (sync, another device) is fine; anything else is not.
+				if (!this.app.vault.getAbstractFileByPath(folder)) throw error;
+			}
+		}
+		const csvName = `${base.slice(base.lastIndexOf("/") + 1)}.csv`;
+		await this.app.vault.create(`${base}.csv`, exportCsv(days));
+		const summary = await this.app.vault.create(`${base}.md`, exportMarkdown(days, dateKey(new Date()), csvName));
+		await this.app.workspace.getLeaf("tab").openFile(summary);
+		return summary.path;
 	}
 
 	/** Bubble Vault's plugin API when Bubble Vault is installed and enabled, else null. */
