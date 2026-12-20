@@ -28,7 +28,7 @@ test("a day request: the dossier, the name, the properties and no wiki processin
 		source: "Headache Diary",
 		wiki: false,
 	});
-	assert.equal(dayRequest("2026-12-13", "d", "n", { category: "health" }, "s").frontmatter?.category, "health");
+	assert.equal(dayRequest("2026-12-13", "d", "n", { category: "health" }, "s").frontmatter?.category, "headache-day");
 });
 
 test("an earlier Headache diary dossier is found, the plain diary folder is not", () => {
