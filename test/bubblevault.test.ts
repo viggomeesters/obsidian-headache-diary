@@ -37,3 +37,8 @@ test("an earlier Headache diary dossier is found, the plain diary folder is not"
 	assert.equal(isWikiNote("headache-diary/headache-diary.md"), false);
 	assert.equal(isWikiNote("dossiers/headache-diary-2/headache-diary-2.md"), false);
 });
+
+test("a day request never lets the extra properties set category or date, in any case", () => {
+	const r = dayRequest("2026-12-13", "d", "headache-day", { category: "x", Category: "y", Date: "z", area: "a" }, "S");
+	assert.deepEqual(r.frontmatter, { category: "headache-day", date: "2026-12-13", area: "a" });
+});

@@ -428,12 +428,8 @@ export default class HeadacheDiary extends Plugin {
 
 	/** Saves a change as a regimen event; one change per date, never overwriting. */
 	async addPreventiveChange(change: RegimenChange): Promise<void> {
-		const folder = this.eventFolder();
-		const path = this.regimenPath(change.date);
-		if (this.app.vault.getAbstractFileByPath(path) || this.loadPreventive().some((c) => c.date === change.date))
+		if (this.app.vault.getAbstractFileByPath(this.regimenPath(change.date)) || this.loadPreventive().some((c) => c.date === change.date))
 			throw new Error(`There is already a change on ${change.date}. Edit it instead.`);
-		const pkg = normalizePath(eventFolderPath(folder, change.date, REGIMEN_NAME));
-		await this.makeFolder(pkg);
 		const status = this.eventStatus();
 		const api = this.usesEvents() ? this.eventApi() : null;
 		if (api) {
@@ -445,6 +441,12 @@ export default class HeadacheDiary extends Plugin {
 				new Notice(`Headache diary: Bubble Vault could not make the regimen event (${error instanceof Error ? error.message : String(error)}). Written without it.`);
 			}
 		}
+		// The event folder may have changed while the API made its dossier: work it out again.
+		const folder = this.eventFolder();
+		const path = this.regimenPath(change.date);
+		if (this.app.vault.getAbstractFileByPath(path)) return;
+		const pkg = normalizePath(eventFolderPath(folder, change.date, REGIMEN_NAME));
+		await this.makeFolder(pkg);
 		await this.app.vault.create(path, regimenNote(change, this.style, folder, pkg, this.basePath(), status, dateKey(new Date()), this.settings.extraProperties));
 	}
 
@@ -452,7 +454,7 @@ export default class HeadacheDiary extends Plugin {
 	private async createApiRegimen(api: BubbleVaultApi, change: RegimenChange): Promise<void> {
 		const frontmatter: Record<string, ApiValue> = { category: REGIMEN_CATEGORY, date: change.date, change: change.change, medication: change.medication };
 		if (change.dose) frontmatter.dose = change.dose;
-		for (const [key, value] of Object.entries(this.settings.extraProperties)) if (sendable(key) && frontmatter[key] === undefined && key.toLowerCase() !== "category") frontmatter[key] = value;
+		for (const [key, value] of Object.entries(this.settings.extraProperties)) if (sendable(key) && !["category", "date", "change", "medication", "dose"].includes(key.toLowerCase())) frontmatter[key] = value;
 		const parent = await this.eventWiki(api);
 		const path = await api.createEvent({ date: change.date, title: regimenTitle(change.date), parent, name: REGIMEN_NAME, frontmatter, source: SOURCE, wiki: false });
 		const file = this.app.vault.getFileByPath(path);
@@ -482,12 +484,17 @@ export default class HeadacheDiary extends Plugin {
 		const isDay = (path: string) => {
 			const name = path.split("/").pop() ?? "";
 			const parent = path.slice(0, path.lastIndexOf("/"));
-			return this.dateOf(path) !== null || this.isRegimenPath(path) || (parent === this.preventiveFolder() && isDateKey(name.replace(/\.md$/, "")));
+			return this.dateOf(path) !== null || this.isRegimenPath(path) || eventDate(normalizePath(this.settings.folder), REGIMEN_NAME, path) !== null || (parent === this.preventiveFolder() && isDateKey(name.replace(/\.md$/, "")));
 		};
 		const notify = (path: string) => {
 			if (isDay(path)) this.notifyDiary();
 		};
-		this.registerEvent(this.app.metadataCache.on("changed", (file) => notify(file.path)));
+		this.registerEvent(
+			this.app.metadataCache.on("changed", (file, _data, cache) => {
+				notify(file.path);
+				if (cache.frontmatter?.category === REGIMEN_CATEGORY) this.notifyDiary();
+			}),
+		);
 		this.registerEvent(this.app.vault.on("delete", (file) => notify(file.path)));
 		this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
 			notify(file.path);

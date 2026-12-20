@@ -84,7 +84,7 @@ export function regimenNote(
 		`created: ${c.date}`,
 		`event_date: ${c.date}`,
 		`source: ${q(SOURCE)}`,
-		`activity_contract: ${style.activityContract}`,
+		`activity_contract: ${q(style.activityContract)}`,
 		"cssclasses:",
 		...style.eventCssclasses.map((k) => `  - ${q(k)}`),
 		"wiki_status: processed",

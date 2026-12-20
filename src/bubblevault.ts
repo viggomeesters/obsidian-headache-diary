@@ -91,6 +91,7 @@ export function dayRequest(
 	source: string,
 ): EventRequest {
 	const frontmatter: Record<string, ApiValue> = { category: "headache-day", date };
-	for (const [key, value] of Object.entries(extra)) if (sendable(key)) frontmatter[key] = value;
+	for (const [key, value] of Object.entries(extra))
+		if (sendable(key) && !["category", "date"].includes(key.toLowerCase())) frontmatter[key] = value;
 	return { date, title: dayTitle(date), parent, name, frontmatter, source, wiki: false };
 }
