@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-20
+
 ### Changed
 
 - Records follow Bubble Vault's event shape (#54). A day event is always `type: event`: the setting *Properties for diary notes* can no longer set `type` or `category` on an event, and a day note that had `type: entry` is corrected the next time the plugin writes to it. A preventive medication change is now an event package `YYYYMMDD-headache-regimen/YYYYMMDD-headache-regimen.md` with `category: headache-regimen`, the event header and the change under `## Change`; it is recognized by its category, and loose notes in `preventive/` are still read. Exports are derived files and no longer take `type` or `category` from that setting.
