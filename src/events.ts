@@ -93,10 +93,11 @@ export function eventHeader(
 	date: string,
 	base: string | null,
 	status: string,
+	title = `Headache day ${date}`,
 ): string {
 	const back = backTarget(folder);
 	const owner = back.split("/").pop() ?? back;
-	let out = `# Headache day ${date}\n\n> [!navigation|shortcuts]\n> - [[${back}|${style.back}]]\n`;
+	let out = `# ${title}\n\n> [!navigation|shortcuts]\n> - [[${back}|${style.back}]]\n`;
 	if (style.finder && base !== null)
 		out += `> - [Finder](${finderUrl(base, pkg)})\n`;
 	out += `\n> [!event-owner]\n> **[[${owner}]]**\n`;
@@ -128,8 +129,8 @@ export function applyEventProperties(
 	style: ActivityStyle,
 	date: string,
 ): void {
-	// Bubble Vault requires both on an event; the plugin's "Properties for diary notes" come first.
-	if (fm.type === undefined) fm.type = "note";
+	// Bubble Vault requires both on an event. A day is always an event: `type` is set here, never taken from the user's properties.
+	fm.type = "event";
 	if (fm.category === undefined) fm.category = DEFAULT_EVENT_NAME;
 	if (fm.created === undefined) fm.created = date;
 	if (fm.event_date === undefined) fm.event_date = date;
