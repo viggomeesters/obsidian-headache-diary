@@ -14,6 +14,8 @@ import {
 	markPending,
 	markProcessed,
 } from "../src/events.ts";
+import { derivedProperties, applyExtraProperties, EVENT_OWNED_KEYS } from "../src/diary.ts";
+import { regimenFromEvent, regimenNote, regimenTitle } from "../src/preventive.ts";
 import { overviewBase } from "../src/overview.ts";
 import { parse } from "yaml";
 
@@ -65,7 +67,7 @@ test("event properties are added only where missing; status processed or open", 
 		date: "2026-12-13",
 		source: "Import",
 		cssclasses: ["mine", "vault-event", "extra"],
-		type: "note",
+		type: "event",
 		category: "headache-day",
 		created: "2026-12-13",
 		event_date: "2026-12-13",
@@ -108,4 +110,51 @@ test("overview base covers plain days and day events, by basename", () => {
 
 test("insertHeader with empty properties stays at the top", () => {
 	assert.equal(insertHeader("---\n---\nText\n\n---\nmore\n", "# T\n"), "---\n---\n\n# T\n\nText\n\n---\nmore\n");
+});
+
+test("a day event is always type event: the extra properties cannot set type or category", () => {
+	const extra = { type: "entry", Category: "x", area: "health" };
+	for (const start of [{}, { type: "entry" }, { type: "note", date: "2026-12-13" }]) {
+		const fm: Record<string, unknown> = { ...start };
+		applyExtraProperties(fm, extra, EVENT_OWNED_KEYS);
+		applyEventProperties(fm, DEFAULT_STYLE, "2026-12-13");
+		assert.equal(fm.type, "event");
+		assert.equal(fm.category, "headache-day");
+		assert.equal(fm.Category, undefined);
+		assert.equal(fm.area, "health");
+	}
+});
+
+test("a derived file (export) carries no key that makes it a record", () => {
+	assert.deepEqual(derivedProperties({ type: "entry", category: "headache-day", Area: "health" }), { Area: "health" });
+});
+
+const CHANGE = { date: "2026-03-01", change: "dose", medication: "Propranolol", dose: "80 mg" } as const;
+
+test("a regimen change is an event package note with its category, header and text under ##", () => {
+	const pkg = "dossiers/hd/20260301-headache-regimen";
+	assert.equal(eventPath("dossiers/hd", CHANGE.date, "headache-regimen"), `${pkg}/20260301-headache-regimen.md`);
+	const note = regimenNote(CHANGE, DEFAULT_STYLE, "dossiers/hd", pkg, null, "", "2026-12-20", { type: "entry", category: "x", area: "health" });
+	const [, front, body] = /^---\n([\s\S]*?)\n---\n\n([\s\S]*)$/.exec(note) ?? [];
+	const fm = parse(front) as Record<string, unknown>;
+	assert.equal(fm.type, "event");
+	assert.equal(fm.category, "headache-regimen");
+	assert.equal(fm.created, "2026-03-01");
+	assert.equal(fm.event_date, "2026-03-01");
+	assert.equal(fm.source, "Headache Diary");
+	assert.equal(fm.activity_contract, "provenance-v1");
+	assert.deepEqual(fm.cssclasses, DEFAULT_STYLE.eventCssclasses);
+	assert.equal(fm.area, "health");
+	assert.equal(Object.keys(fm).filter((k) => k === "type" || k === "category").length, 2);
+	assert.ok(body.startsWith(`# ${regimenTitle("2026-03-01")}\n\n> [!navigation|shortcuts]\n> - [[dossiers/hd/hd|Back]]\n\n> [!event-owner]\n> **[[hd]]**\n`));
+	assert.ok(body.endsWith("\n## Change\n\nPropranolol 80 mg\n"));
+	// The note reads back as the same change, recognized by category.
+	assert.deepEqual(regimenFromEvent(fm), CHANGE);
+	assert.equal(regimenFromEvent({ ...fm, category: "headache-day" }), null);
+});
+
+test("a regimen change on the desktop has the Finder button of its package", () => {
+	const pkg = "hd/20260301-headache-regimen";
+	const note = regimenNote(CHANGE, DEFAULT_STYLE, "hd", pkg, "/v", "", "2026-12-20");
+	assert.ok(note.includes(`> - [Finder](file:///v/${pkg})\n`));
 });

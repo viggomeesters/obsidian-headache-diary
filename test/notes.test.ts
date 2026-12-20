@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addNote, noteLine, readNotes } from "../src/notes.ts";
-import { describeChange, preventiveNote, regimenOn, toChange, type RegimenChange } from "../src/preventive.ts";
+import { describeChange, regimenOn, toChange, type RegimenChange } from "../src/preventive.ts";
 
 const FM = "---\ndate: 2026-03-14\npain: severe\n---\n";
 
@@ -46,8 +46,7 @@ test("the regimen on a date follows the latest change per medication", () => {
 	assert.equal(describeChange(changes[3]), "Propranolol stopped");
 });
 
-test("preventive notes round-trip and invalid ones are skipped", () => {
-	assert.equal(preventiveNote(changes[1]), '---\ndate: 2026-03-01\nchange: dose\nmedication: "Propranolol"\ndose: "80 mg"\n---\n');
+test("preventive changes are read from notes; invalid ones are skipped", () => {
 	assert.deepEqual(toChange("2026-03-01", { change: "dose", medication: "Propranolol", dose: 80 }), { date: "2026-03-01", change: "dose", medication: "Propranolol", dose: "80" });
 	assert.equal(toChange("2026-03-01", { change: "pause", medication: "X" }), null);
 	assert.equal(toChange("not-a-date", { change: "stop", medication: "X" }), null);

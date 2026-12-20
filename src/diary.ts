@@ -182,9 +182,20 @@ export function parseProperties(raw: unknown): Record<string, string> {
 	return result;
 }
 
-/** Adds the extra properties that are missing; never overwrites a value. */
-export function applyExtraProperties(fm: Frontmatter, extra: Record<string, string>): void {
-	for (const [key, value] of Object.entries(extra)) if (fm[key] === undefined) fm[key] = value;
+/** Adds the extra properties that are missing; never overwrites a value. Keys in `skip` (any case) are not added. */
+export function applyExtraProperties(fm: Frontmatter, extra: Record<string, string>, skip: readonly string[] = []): void {
+	for (const [key, value] of Object.entries(extra)) {
+		if (skip.includes(key.toLowerCase())) continue;
+		if (fm[key] === undefined) fm[key] = value;
+	}
+}
+
+/** The keys an event note owns: the extra properties never set them. */
+export const EVENT_OWNED_KEYS: readonly string[] = ["type", "category"];
+
+/** The extra properties for a derived file (an export): without the keys that make a note a record. */
+export function derivedProperties(extra: Record<string, string>): Record<string, string> {
+	return Object.fromEntries(Object.entries(extra).filter(([key]) => !EVENT_OWNED_KEYS.includes(key.toLowerCase())));
 }
 
 /**

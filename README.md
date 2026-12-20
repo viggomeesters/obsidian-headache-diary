@@ -113,7 +113,7 @@ Day notes from version 0.1 keep their `## Notes` list and still show in the quic
 
 ## Preventive medication
 
-Run **Headache Diary: Record a preventive medication change** (or the pill bottle in the dashboard header) and choose start, dose change or stop, the medication and the dose. Each change is its own note in `headache-diary/preventive/YYYY-MM-DD.md`; one change per date. A change is not a daily intake and never counts as a medication day.
+Run **Headache Diary: Record a preventive medication change** (or the pill bottle in the dashboard header) and choose start, dose change or stop, the medication and the dose. Each change is its own Bubble Vault event in the event folder (`YYYYMMDD-headache-regimen/YYYYMMDD-headache-regimen.md`, category `headache-regimen`); one change per date. Notes that earlier versions wrote in `preventive/YYYY-MM-DD.md` are still read. A change is not a daily intake and never counts as a medication day.
 
 ## Export for a doctor visit
 
@@ -157,7 +157,7 @@ obsidian://headache-diary
 - **Folder** for the day notes (default `headache-diary`).
 - **Medication**: the choices in the quick log, each with a class (triptan, simple pain reliever, other) for the monthly medication count.
 - **Possible triggers**: comma-separated.
-- **Properties for diary notes**: `key: value` lines added to every note the plugin writes, when missing — for vaults with rules such as `type` and `category`. Empty by default.
+- **Properties for diary notes**: `key: value` lines added to every note the plugin writes, when missing — for vaults with rules on other properties. Day and preventive events always get `type: event` and their own `category`; those two keys are not taken from here. Empty by default.
 
 A medication you list with a dose (`Sumatriptan 50mg`) counts as the medication in your settings (`Sumatriptan`).
 
@@ -170,7 +170,7 @@ A medication you list with a dose (`Sumatriptan 50mg`) counts as the medication 
 ## Privacy and access
 
 - **Network:** none. The plugin makes no requests and sends nothing anywhere.
-- **Vault access:** to find your day notes, the plugin lists the vault's Markdown files and keeps the ones directly in the diary folder named `YYYY-MM-DD.md`, plus `preventive/` inside it. It reads their properties through Obsidian's metadata cache, and reads a note's text only to show or add log entries. It reads `.bubble-vault/profile.toml` when it exists, for the format of those entries.
+- **Vault access:** to find your day notes, the plugin lists the vault's Markdown files and keeps the ones directly in the diary folder named `YYYY-MM-DD.md`, plus the regimen events (category `headache-regimen`) and `preventive/` inside it. It reads their properties through Obsidian's metadata cache, and reads a note's text only to show or add log entries. It reads `.bubble-vault/profile.toml` when it exists, for the format of those entries.
 - **Writes:** only notes in the diary folder and the event folder (day notes and preventive notes) and, when you ask for it, the overview base and new export files in `exports/` inside the diary folder. It changes only its own properties, adds entries at the end of the `## Activity` section and, when you run the move command, turns the *Notes* list into entries; also automatically after you change a medication's class, and never deletes a note.
 - **Clipboard, shell, files outside the vault:** not used.
 

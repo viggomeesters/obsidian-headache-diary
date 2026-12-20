@@ -19,6 +19,8 @@ import {
 	type DiarySettings,
 	type Frontmatter,
 	applyExtraProperties,
+	derivedProperties,
+	EVENT_OWNED_KEYS,
 } from "./diary.ts";
 import { basePath, overviewBase, syncMedicationClasses } from "./overview.ts";
 import { DASHBOARD_VIEW, DashboardBlock, DashboardView } from "./dashboard.ts";
@@ -42,9 +44,9 @@ import {
 	markPending,
 	markProcessed,
 } from "./events.ts";
-import { PREVENTIVE_FOLDER, preventiveNote, toChange, type RegimenChange } from "./preventive.ts";
+import { describeChange, PREVENTIVE_FOLDER, REGIMEN_CATEGORY, REGIMEN_NAME, regimenFromEvent, regimenNote, regimenTitle, toChange, type RegimenChange } from "./preventive.ts";
 import { DiarySettingTab } from "./settings.ts";
-import { type BubbleVaultApi, dayRequest, isWikiNote, usableApi, WIKI_TITLE } from "./bubblevault.ts";
+import { type ApiValue, type BubbleVaultApi, dayRequest, sendable, isWikiNote, usableApi, WIKI_TITLE } from "./bubblevault.ts";
 
 export const URI_ACTION = "headache-diary";
 
@@ -162,7 +164,7 @@ export default class HeadacheDiary extends Plugin {
 		}
 		const csvName = `${base.slice(base.lastIndexOf("/") + 1)}.csv`;
 		await this.app.vault.create(`${base}.csv`, exportCsv(days));
-		const summary = await this.app.vault.create(`${base}.md`, exportMarkdown(days, dateKey(new Date()), csvName, this.settings.extraProperties));
+		const summary = await this.app.vault.create(`${base}.md`, exportMarkdown(days, dateKey(new Date()), csvName, derivedProperties(this.settings.extraProperties)));
 		await this.app.workspace.getLeaf("tab").openFile(summary);
 		return summary.path;
 	}
@@ -397,32 +399,65 @@ export default class HeadacheDiary extends Plugin {
 		return normalizePath(`${this.settings.folder}/${PREVENTIVE_FOLDER}`);
 	}
 
-	/** Preventive medication changes, oldest first. */
-	loadPreventive(): RegimenChange[] {
-		const folder = this.preventiveFolder();
-		return this.app.vault
-			.getMarkdownFiles()
-			.filter((file) => file.parent?.path === folder)
-			.map((file) => toChange(file.basename, { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) }))
-			.filter((c): c is RegimenChange => c !== null)
-			.sort((a, b) => a.date.localeCompare(b.date));
+	/** The package folder holding the regimen events: the dossier of the day events. */
+	private regimenPath(date: string): string {
+		return normalizePath(eventPath(this.eventFolder(), date, REGIMEN_NAME));
 	}
 
-	/** Saves a change as its own note; one change per date, never overwriting. */
+	/** True when `path` is the note of a regimen event in the dossier (by its place; the category confirms it). */
+	private isRegimenPath(path: string): boolean {
+		return eventDate(this.eventFolder(), REGIMEN_NAME, path) !== null;
+	}
+
+	/** Preventive medication changes, oldest first: events (by category) and the loose notes of earlier versions. */
+	loadPreventive(): RegimenChange[] {
+		const legacy = this.preventiveFolder();
+		const seen = new Set<string>();
+		const changes: RegimenChange[] = [];
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const fm = { ...(this.app.metadataCache.getFileCache(file)?.frontmatter ?? {}) };
+			const change = fm.category === REGIMEN_CATEGORY ? regimenFromEvent(fm) : file.parent?.path === legacy ? toChange(file.basename, fm) : null;
+			if (!change) continue;
+			const key = `${change.date}|${change.medication.toLowerCase()}|${change.change}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			changes.push(change);
+		}
+		return changes.sort((a, b) => a.date.localeCompare(b.date));
+	}
+
+	/** Saves a change as a regimen event; one change per date, never overwriting. */
 	async addPreventiveChange(change: RegimenChange): Promise<void> {
-		const folder = this.preventiveFolder();
-		const path = normalizePath(`${folder}/${change.date}.md`);
-		if (this.app.vault.getAbstractFileByPath(path)) throw new Error(`There is already a change on ${change.date}. Edit ${path} instead.`);
-		await this.ensureFolder();
-		if (!this.app.vault.getAbstractFileByPath(folder)) {
+		const folder = this.eventFolder();
+		const path = this.regimenPath(change.date);
+		if (this.app.vault.getAbstractFileByPath(path) || this.loadPreventive().some((c) => c.date === change.date))
+			throw new Error(`There is already a change on ${change.date}. Edit it instead.`);
+		const pkg = normalizePath(eventFolderPath(folder, change.date, REGIMEN_NAME));
+		await this.makeFolder(pkg);
+		const status = this.eventStatus();
+		const api = this.usesEvents() ? this.eventApi() : null;
+		if (api) {
 			try {
-				await this.app.vault.createFolder(folder);
+				await this.createApiRegimen(api, change);
+				return;
 			} catch (error) {
-				// Created meanwhile (sync, another device) is fine; anything else is not.
-				if (!this.app.vault.getAbstractFileByPath(folder)) throw error;
+				console.error("Headache diary: Bubble Vault could not make the regimen event", error);
+				new Notice(`Headache diary: Bubble Vault could not make the regimen event (${error instanceof Error ? error.message : String(error)}). Written without it.`);
 			}
 		}
-		await this.app.vault.create(path, preventiveNote(change, this.settings.extraProperties));
+		await this.app.vault.create(path, regimenNote(change, this.style, folder, pkg, this.basePath(), status, dateKey(new Date()), this.settings.extraProperties));
+	}
+
+	/** A regimen change made by Bubble Vault's API, with the change as text under `##`. */
+	private async createApiRegimen(api: BubbleVaultApi, change: RegimenChange): Promise<void> {
+		const frontmatter: Record<string, ApiValue> = { category: REGIMEN_CATEGORY, date: change.date, change: change.change, medication: change.medication };
+		if (change.dose) frontmatter.dose = change.dose;
+		for (const [key, value] of Object.entries(this.settings.extraProperties)) if (sendable(key) && frontmatter[key] === undefined && key.toLowerCase() !== "category") frontmatter[key] = value;
+		const parent = await this.eventWiki(api);
+		const path = await api.createEvent({ date: change.date, title: regimenTitle(change.date), parent, name: REGIMEN_NAME, frontmatter, source: SOURCE, wiki: false });
+		const file = this.app.vault.getFileByPath(path);
+		if (!file) throw new Error(`${path} was not created`);
+		await this.app.vault.process(file, (content) => `${content.replace(/\s*$/, "")}\n\n## Change\n\n${describeChange(change)}\n`);
 	}
 
 	private diaryListeners = new Set<() => void>();
@@ -447,7 +482,7 @@ export default class HeadacheDiary extends Plugin {
 		const isDay = (path: string) => {
 			const name = path.split("/").pop() ?? "";
 			const parent = path.slice(0, path.lastIndexOf("/"));
-			return this.dateOf(path) !== null || (parent === this.preventiveFolder() && isDateKey(name.replace(/\.md$/, "")));
+			return this.dateOf(path) !== null || this.isRegimenPath(path) || (parent === this.preventiveFolder() && isDateKey(name.replace(/\.md$/, "")));
 		};
 		const notify = (path: string) => {
 			if (isDay(path)) this.notifyDiary();
@@ -514,7 +549,10 @@ export default class HeadacheDiary extends Plugin {
 		await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
 			change(fm);
 			syncMedicationClasses(fm, this.settings.medications);
-			applyExtraProperties(fm, this.settings.extraProperties);
+			const event = this.isEvent(file.path);
+			applyExtraProperties(fm, this.settings.extraProperties, event ? EVENT_OWNED_KEYS : []);
+			// A day event is always type event, whatever the note had.
+			if (event) fm.type = "event";
 			result = { ...fm };
 		});
 		return result;
@@ -691,7 +729,7 @@ export default class HeadacheDiary extends Plugin {
 			throw error;
 		}
 		await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
-			applyExtraProperties(fm, this.settings.extraProperties);
+			applyExtraProperties(fm, this.settings.extraProperties, EVENT_OWNED_KEYS);
 			applyEventProperties(fm, this.style, date);
 			markProcessed(fm, folder, dateKey(new Date()));
 		});
@@ -737,7 +775,7 @@ export default class HeadacheDiary extends Plugin {
 					});
 					// Properties before the move: an interrupted run leaves a plain note that the next run finishes.
 					await this.app.fileManager.processFrontMatter(file, (fm: Frontmatter) => {
-						applyExtraProperties(fm, this.settings.extraProperties);
+						applyExtraProperties(fm, this.settings.extraProperties, EVENT_OWNED_KEYS);
 						applyEventProperties(fm, style, date);
 						if (hasText) markPending(fm);
 						else markProcessed(fm, folder, today);
