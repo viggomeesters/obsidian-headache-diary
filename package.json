@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-headache-diary",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"private": true,
 	"description": "A quick, private headache and migraine diary: log a day in a few taps, stored as plain Markdown notes.",
 	"license": "MIT",
