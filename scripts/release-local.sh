@@ -36,7 +36,7 @@ url="https://github.com/$repo.git"
 rc=0
 git ls-remote --exit-code --tags "$url" "refs/tags/$version" >/dev/null 2>&1 || rc=$?
 case $rc in
-0) fail "tag $version already exists" ;;
+0) fail "tag $version already exists; if no release belongs to it, remove it with: git push origin :refs/tags/$version" ;;
 2) ;;
 *) fail "could not read the tags of $repo (git exit $rc)" ;;
 esac
@@ -51,10 +51,18 @@ tagged=0
 published=0
 cleanup() {
 	if [ $tagged -eq 1 ] && [ $published -eq 0 ]; then
-		printf 'release-local: publishing failed; removing tag %s and any draft\n' "$version" >&2
-		gh release delete "$version" --repo "$repo" --yes >/dev/null 2>&1 || true
-		git -C "$dir" push -q origin ":refs/tags/$version" ||
-			printf 'release-local: could not remove the tag; run: git push origin :refs/tags/%s\n' "$version" >&2
+		# Only a draft, or a tag without a release, may go: what is public stays.
+		state=$(gh release view "$version" --repo "$repo" --json isDraft -q .isDraft 2>&1) || true
+		case $state in
+		true | *"release not found"*)
+			printf 'release-local: publishing failed; removing tag %s and any draft\n' "$version" >&2
+			[ "$state" != true ] || gh release delete "$version" --repo "$repo" --yes >/dev/null 2>&1 || true
+			git -C "$dir" push -q origin ":refs/tags/$version" ||
+				printf 'release-local: could not remove the tag; run: git push origin :refs/tags/%s\n' "$version" >&2
+			;;
+		false) printf 'release-local: stopped, but %s is already public; nothing removed. Check it with: ./scripts/check.sh --release\n' "$version" >&2 ;;
+		*) printf 'release-local: stopped, and the state of %s is unknown; nothing removed. Look with: gh release view %s --repo %s\n' "$version" "$version" "$repo" >&2 ;;
+		esac
 	fi
 	cd /
 	rm -rf "$work"
