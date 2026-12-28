@@ -50,8 +50,8 @@ dir="$work/repo"
 tagged=0
 published=0
 cleanup() {
-	# Finish also after a second Ctrl-C or when the terminal is gone.
-	trap '' HUP INT TERM
+	# Finish also after a second Ctrl-C, or when the terminal or a pipe is gone.
+	trap '' HUP INT TERM PIPE
 	set +e
 	if [ $tagged -eq 1 ] && [ $published -eq 0 ]; then
 		# Only a draft, or a tag without a release, may go: what is public stays.
